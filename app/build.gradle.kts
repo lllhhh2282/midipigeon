@@ -47,6 +47,11 @@ android {
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:ui"))
+    // P0.5 W-int: DiagnoseActivity (src/debug) — NativeEngine (contract C) + SMF/transform checks
+    implementation(project(":core:synth"))
+    implementation(project(":core:midi"))
+    // T1.2: PlaybackController + PlaybackService (manifest-declared)
+    implementation(project(":core:playback"))
     implementation(project(":feature:player"))
     implementation(project(":feature:library"))
     implementation(project(":feature:soundfont"))

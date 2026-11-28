@@ -44,6 +44,23 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- plan §7.1: open/share single MIDI files from other apps -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="audio/midi" />
+                <data android:mimeType="audio/x-midi" />
+                <data android:mimeType="audio/mid" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/midi" />
+                <data android:mimeType="audio/x-midi" />
+                <data android:mimeType="audio/mid" />
+            </intent-filter>
         </activity>
 
         <!-- ===== W-playback (P1): foreground playback service ===== -->
@@ -52,7 +69,30 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <!-- ===== W-int (P1): Media3 MediaLibraryService ===== -->
-        <!-- ===== W-io (P4): MidiDeviceService ===== -->
+        <service
+            android:name=".core.playback.MidiPigeonMediaSessionService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
+            </intent-filter>
+        </service>
+        <!-- ===== W-io (P3/P4): ExportService + virtual MIDI device ===== -->
+        <service
+            android:name=".core.midiio.ExportService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <service
+            android:name=".core.midiio.MidiPigeonDeviceService"
+            android:exported="true"
+            android:permission="android.permission.BIND_MIDI_DEVICE_SERVICE">
+            <intent-filter>
+                <action android:name="android.media.midi.MidiDeviceService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.media.midi.MidiDeviceService"
+                android:resource="@xml/midi_device_info" />
+        </service>
         <!-- ===== W-shell (P0.5): .debug.DiagnoseActivity (debug build only) ===== -->
 
     </application>

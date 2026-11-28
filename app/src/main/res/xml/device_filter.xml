@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Match all USB devices so USB MIDI peripherals trigger the attach intent;
+     runtime filtering decides whether a device is a MIDI interface. -->
+<resources>
+    <usb-device />
+</resources>

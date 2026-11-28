@@ -1,0 +1,126 @@
+package io.geekpigeon.midiplayer.feature.library
+
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.geekpigeon.midiplayer.core.data.LibraryRepository
+import io.geekpigeon.midiplayer.core.data.saf.SafTreePermission
+import io.geekpigeon.midiplayer.core.model.Song
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** One browsable group on the album / artist / folder tabs. */
+data class LibraryGroup(
+    /** Stable identity: album/artist name, or the folder URI for folders. */
+    val key: String,
+    /** User-facing label (folder URIs are shortened to their last segment). */
+    val name: String,
+    val count: Int,
+)
+
+/**
+ * T2.2 library page state. Group lists are derived from the flat song list so
+ * the four tabs stay consistent with the ALL tab without extra DAO queries.
+ */
+data class LibraryUiState(
+    val hasGrantedTree: Boolean = false,
+    val isScanning: Boolean = false,
+    val scanFound: Int = 0,
+    val lastSync: LibraryRepository.SyncStats? = null,
+    val songs: List<Song> = emptyList(),
+    val favorites: List<Song> = emptyList(),
+    val recent: List<Song> = emptyList(),
+) {
+    val albums: List<LibraryGroup>
+        get() = songs.mapNotNull { it.album }
+            .groupBy { it }
+            .map { (name, list) -> LibraryGroup(name, name, list.size) }
+            .sortedBy { it.name.lowercase() }
+
+    val artists: List<LibraryGroup>
+        get() = songs.mapNotNull { it.artist }
+            .groupBy { it }
+            .map { (name, list) -> LibraryGroup(name, name, list.size) }
+            .sortedBy { it.name.lowercase() }
+
+    val folders: List<LibraryGroup>
+        get() = songs.mapNotNull { it.folderUri }
+            .groupBy { it }
+            .map { (uri, list) -> LibraryGroup(uri, folderDisplayName(uri), list.size) }
+            .sortedBy { it.name.lowercase() }
+}
+
+/**
+ * T2.2/T2.3 library ViewModel. Manual factory injection (no Hilt yet, same
+ * convention as PlayerViewModel): the screen builds it with
+ * [LibraryRepository.create] and a [SafTreePermission] from app context.
+ */
+class LibraryViewModel(
+    private val repository: LibraryRepository,
+    private val saf: SafTreePermission,
+) : ViewModel() {
+
+    private data class ScanState(
+        val hasGrantedTree: Boolean,
+        val active: Boolean = false,
+        val found: Int = 0,
+        val lastSync: LibraryRepository.SyncStats? = null,
+    )
+
+    private val _scan = MutableStateFlow(ScanState(hasGrantedTree = saf.hasGrantedTree()))
+
+    val uiState: StateFlow<LibraryUiState> = combine(
+        _scan,
+        repository.observeSongs(),
+        repository.observeFavorites(),
+        repository.observeRecent(),
+    ) { scan, songs, favorites, recent ->
+        LibraryUiState(
+            hasGrantedTree = scan.hasGrantedTree,
+            isScanning = scan.active,
+            scanFound = scan.found,
+            lastSync = scan.lastSync,
+            songs = songs,
+            favorites = favorites,
+            recent = recent,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = LibraryUiState(hasGrantedTree = saf.hasGrantedTree()),
+    )
+
+    /** Persist a tree picked via ACTION_OPEN_DOCUMENT_TREE, then sync it. */
+    fun grantTree(uri: Uri) {
+        saf.rememberTree(uri)
+        _scan.update { it.copy(hasGrantedTree = true, lastSync = null) }
+        syncLibrary()
+    }
+
+    /** Rescan the granted tree (incremental: upsert + prune, plan §7.1). */
+    fun syncLibrary() {
+        if (_scan.value.active) return
+        val tree = saf.rememberedTree ?: return
+        viewModelScope.launch {
+            _scan.update { it.copy(active = true, found = 0) }
+            val stats = repository.syncLibrary(tree) { found ->
+                _scan.update { s -> s.copy(found = found) }
+            }
+            _scan.update { it.copy(active = false, lastSync = stats) }
+        }
+    }
+
+    fun toggleFavorite(song: Song) {
+        viewModelScope.launch { repository.setFavorite(song.uri, !song.isFavorite) }
+    }
+
+    /** Feeds the 最近播放 tab until :core:playback takes over bookkeeping. */
+    fun markPlayed(song: Song) {
+        viewModelScope.launch { repository.markPlayed(song.uri) }
+    }
+}

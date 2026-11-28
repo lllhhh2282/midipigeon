@@ -2,23 +2,23 @@ package io.geekpigeon.midiplayer.feature.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
 import io.geekpigeon.midiplayer.core.model.PlaybackState
 import io.geekpigeon.midiplayer.core.model.PlaybackStatus
-import io.geekpigeon.midiplayer.core.synth.SynthEngine
-import kotlinx.coroutines.flow.MutableStateFlow
+import io.geekpigeon.midiplayer.core.playback.PlaybackController
+import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 
 /**
  * UI-facing snapshot for the player screen.
  *
  * [playback] is the :core:model domain state enriched with the engine's live
- * position (contract B [SynthEngine.positionMs]). Title resolution from the
- * library database lands with :core:data (T2.x); until then a loaded song is
- * identified by the last URI segment.
+ * position (already merged inside [PlaybackController.state]). Title
+ * resolution from the library database lands with :core:data (T2.x); until
+ * then a loaded song is identified by the last URI segment.
  */
 data class PlayerUiState(
     val playback: PlaybackState = PlaybackState(),
@@ -34,53 +34,31 @@ data class PlayerUiState(
 }
 
 /**
- * T1.4 player page ViewModel — consumes frozen contract B ([SynthEngine])
- * directly. The real engine singleton + Hilt binding are delivered by
- * W-playback (T1.1/T1.2); until then the screen builds this ViewModel with a
- * [FakeSynthEngine] default (see PlayerScreen). Not annotated @HiltViewModel
- * on purpose: :app already aggregates Hilt view models app-wide, and a
- * SynthEngine @Inject binding does not exist yet — annotating now would break
- * :app compilation. Switch to @HiltViewModel + hiltViewModel() once the
- * :core:playback binding lands.
+ * T1.4 player page ViewModel — Hilt-wired against :core:playback's
+ * [PlaybackController] singleton (T1.2). W-playback integration replaced the
+ * pre-integration FakeSynthEngine default (T1.4); the fake stays in this
+ * module for previews of lower-level components.
  */
-class PlayerViewModel(
-    private val synthEngine: SynthEngine,
+@HiltViewModel
+class PlayerViewModel @Inject constructor(
+    private val controller: PlaybackController,
 ) : ViewModel() {
 
-    private val _playbackState = MutableStateFlow(PlaybackState())
-
-    /** Engine truth (positionMs) merged over the locally tracked status. */
+    /** Controller truth: internal status + engine positionMs merged. */
     val uiState: StateFlow<PlayerUiState> =
-        combine(_playbackState, synthEngine.positionMs) { state, positionMs ->
-            PlayerUiState(playback = state.copy(positionMs = positionMs))
-        }.stateIn(
+        controller.state.map(::PlayerUiState).stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = PlayerUiState(),
         )
 
-    fun togglePlayPause() {
-        if (uiState.value.isPlaying) pause() else play()
-    }
+    /** Library tap-to-play entry (wired from :feature:library via NavHost). */
+    fun openSong(uri: String) = controller.openSong(uri)
 
-    fun play() {
-        synthEngine.play()
-        _playbackState.update { it.copy(status = PlaybackStatus.PLAYING) }
-    }
-
-    fun pause() {
-        synthEngine.pause()
-        _playbackState.update { it.copy(status = PlaybackStatus.PAUSED) }
-    }
-
-    fun seekTo(ms: Long) {
-        synthEngine.seekTo(ms)
-        _playbackState.update { it.copy(positionMs = ms) }
-    }
-
-    /** Restarts the current song; queue navigation arrives with :core:playback. */
-    fun skipToPrevious() = seekTo(0L)
-
-    /** Play-queue stepping is owned by :core:playback (T1.2); no-op until wired. */
-    fun skipToNext() = Unit
+    fun togglePlayPause() = controller.toggle()
+    fun play() = controller.play()
+    fun pause() = controller.pause()
+    fun seekTo(ms: Long) = controller.seekTo(ms)
+    fun skipToPrevious() = controller.skipToPrevious()
+    fun skipToNext() = controller.skipToNext()
 }

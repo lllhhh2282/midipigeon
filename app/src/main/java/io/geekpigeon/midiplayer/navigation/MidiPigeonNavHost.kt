@@ -17,22 +17,33 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import io.geekpigeon.midiplayer.R
+import io.geekpigeon.midiplayer.feature.library.LibraryScreen
+import io.geekpigeon.midiplayer.feature.library.SongDetailScreen
+import io.geekpigeon.midiplayer.feature.player.PlayerScreen
+import io.geekpigeon.midiplayer.feature.player.PlayerViewModel
 import io.geekpigeon.midiplayer.ui.PlaceholderScreen
 
-// T0.1 navigation shell. Destination screens are placeholders; W-ui (T1.4+)
-// replaces each with the real :feature:* screen, keeping routes/labels stable.
+// T0.1 navigation shell; P1 integration: player/library wired to real
+// :feature:* screens (T1.4/T2.2), soundfont/settings remain placeholders
+// until their tracks land.
 
 object MidiPigeonRoutes {
     const val PLAYER = "player"
     const val LIBRARY = "library"
     const val SOUNDFONT = "soundfont"
     const val SETTINGS = "settings"
+    const val LIBRARY_DETAIL = "library/detail/{uri}"
+
+    fun libraryDetail(uri: String) = "library/detail/$uri"
 }
 
 data class TopLevelDestination(
@@ -53,6 +64,12 @@ fun MidiPigeonNavHost(modifier: Modifier = Modifier) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+
+    // Activity-scoped so library tap-to-play drives the same player instance
+    // that the start destination renders.
+    val playerViewModel: PlayerViewModel = hiltViewModel(
+        viewModelStoreOwner = navController.context as androidx.activity.ComponentActivity,
+    )
 
     Scaffold(
         modifier = modifier,
@@ -82,8 +99,31 @@ fun MidiPigeonNavHost(modifier: Modifier = Modifier) {
             startDestination = MidiPigeonRoutes.PLAYER,
             modifier = Modifier.padding(innerPadding),
         ) {
-            composable(MidiPigeonRoutes.PLAYER) { PlaceholderScreen(R.string.nav_player) }
-            composable(MidiPigeonRoutes.LIBRARY) { PlaceholderScreen(R.string.nav_library) }
+            composable(MidiPigeonRoutes.PLAYER) { PlayerScreen() }
+            composable(MidiPigeonRoutes.LIBRARY) {
+                LibraryScreen(
+                    onSongSelected = { uri ->
+                        playerViewModel.openSong(uri)
+                        navController.navigate(MidiPigeonRoutes.PLAYER)
+                    },
+                    onSongDetail = { uri ->
+                        navController.navigate(MidiPigeonRoutes.libraryDetail(uri))
+                    },
+                )
+            }
+            composable(
+                route = MidiPigeonRoutes.LIBRARY_DETAIL,
+                arguments = listOf(navArgument("uri") { type = NavType.StringType }),
+            ) { entry ->
+                SongDetailScreen(
+                    songUri = entry.arguments?.getString("uri").orEmpty(),
+                    onSongSelected = { uri ->
+                        playerViewModel.openSong(uri)
+                        navController.navigate(MidiPigeonRoutes.PLAYER)
+                    },
+                    onBack = { navController.popBackStack() },
+                )
+            }
             composable(MidiPigeonRoutes.SOUNDFONT) { PlaceholderScreen(R.string.nav_soundfont) }
             composable(MidiPigeonRoutes.SETTINGS) { PlaceholderScreen(R.string.nav_settings) }
         }

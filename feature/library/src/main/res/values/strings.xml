@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- T2.2 library screen -->
+    <string name="library_title">曲库</string>
+    <string name="library_tab_all">全部</string>
+    <string name="library_tab_albums">专辑</string>
+    <string name="library_tab_artists">艺术家</string>
+    <string name="library_tab_folders">文件夹</string>
+    <string name="library_chip_favorites">收藏（%1$d）</string>
+    <string name="library_chip_recent">最近播放（%1$d）</string>
+    <string name="library_sync">同步</string>
+    <string name="library_grant">选择音乐文件夹</string>
+    <string name="library_grant_title">还没有授权音乐文件夹</string>
+    <string name="library_grant_body">选择存放 MIDI 文件的文件夹，MIDIPigeon 会扫描其中的 .mid / .midi / .kar 等文件</string>
+    <string name="library_grant_button">选择文件夹</string>
+    <string name="library_empty">曲库为空</string>
+    <string name="library_empty_favorites">暂无收藏</string>
+    <string name="library_empty_recent">暂无最近播放</string>
+    <string name="library_scan_found">已发现 %1$d 个 MIDI 文件…</string>
+    <string name="library_sync_summary">同步完成：新增 %1$d · 更新 %2$d · 移除 %3$d · 失败 %4$d</string>
+    <string name="library_song_count">%1$d 首</string>
+    <string name="library_track_default">轨道 %1$d</string>
+    <string name="library_action_more">更多操作</string>
+    <string name="library_action_detail">查看详情</string>
+    <string name="library_action_favorite">收藏</string>
+    <string name="library_action_unfavorite">取消收藏</string>
+
+    <!-- T2.3 detail page -->
+    <string name="library_detail_title">歌曲详情</string>
+    <string name="library_detail_play">播放</string>
+    <string name="library_detail_rating">评分</string>
+    <string name="library_detail_rating_clear">清除</string>
+    <string name="library_section_tracks">轨道</string>
+    <string name="library_section_lyrics">歌词</string>
+    <string name="library_section_copyright">版权</string>
+    <string name="library_info_duration">时长</string>
+    <string name="library_info_format">格式</string>
+    <string name="library_info_tracks">轨道数</string>
+    <string name="library_info_timediv">分时</string>
+    <string name="library_info_time_signature">拍号</string>
+    <string name="library_info_key_signature">调号</string>
+    <string name="library_info_size">大小</string>
+    <string name="library_info_added">加入时间</string>
+    <string name="library_info_last_played">最近播放</string>
+    <string name="library_info_play_count">播放次数</string>
+    <string name="library_info_folder">文件夹</string>
+    <string name="library_info_channels">通道：%1$s</string>
+    <string name="library_info_programs">音色号：%1$s</string>
+    <string name="library_unknown_artist">未知艺术家</string>
+    <string name="library_unknown_album">未知专辑</string>
+    <string name="library_song_missing">未找到该歌曲</string>
+    <string name="library_back">返回</string>
+    <string name="library_key_major">大调</string>
+    <string name="library_key_minor">小调</string>
+</resources>

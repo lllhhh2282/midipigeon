@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Virtual MIDI device exposed to other apps (plan §9, P4): they write MIDI
+     events into our input port and the app synthesizes them. -->
+<devices>
+    <device>
+        <input
+            port="1"
+            name="MIDIPigeon Synth" />
+    </device>
+</devices>

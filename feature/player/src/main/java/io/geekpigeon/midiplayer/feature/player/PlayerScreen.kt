@@ -40,21 +40,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
-import io.geekpigeon.midiplayer.core.synth.SynthEngine
+import androidx.hilt.navigation.compose.hiltViewModel
+import io.geekpigeon.midiplayer.core.model.PlaybackState
+import io.geekpigeon.midiplayer.core.model.PlaybackStatus
 import io.geekpigeon.midiplayer.core.ui.theme.MidiPigeonTheme
 import java.util.Locale
 
 /**
- * T1.4 player page. Wired against contract B [SynthEngine]; the default
- * [FakeSynthEngine] keeps previews and pre-integration runs alive until
- * W-playback ships the real singleton + Hilt binding (see PlayerViewModel).
+ * Player page — Hilt ViewModel over :core:playback (T1.2 integration).
+ * Previews render [PlayerScreenContent] with a static state directly.
  */
 @Composable
-fun PlayerScreen(
-    synthEngine: SynthEngine = remember { FakeSynthEngine() },
-    viewModel: PlayerViewModel = viewModel(key = "player") { PlayerViewModel(synthEngine) },
-) {
+fun PlayerScreen(viewModel: PlayerViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsState()
     PlayerScreenContent(
         state = state,
@@ -220,6 +217,19 @@ private fun formatTime(ms: Long): String {
 @Composable
 private fun PlayerScreenPreview() {
     MidiPigeonTheme {
-        PlayerScreen()
+        PlayerScreenContent(
+            state = PlayerUiState(
+                playback = PlaybackState(
+                    status = PlaybackStatus.PLAYING,
+                    currentSongUri = "content://tree/primary/Music/demo.mid",
+                    durationMs = 187_000,
+                    positionMs = 62_000,
+                ),
+            ),
+            onPlayPause = {},
+            onSeek = {},
+            onPrevious = {},
+            onNext = {},
+        )
     }
 }
