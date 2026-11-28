@@ -30,8 +30,8 @@ import io.geekpigeon.midiplayer.feature.library.LibraryScreen
 import io.geekpigeon.midiplayer.feature.library.SongDetailScreen
 import io.geekpigeon.midiplayer.feature.player.PlayerScreen
 import io.geekpigeon.midiplayer.feature.player.PlayerViewModel
+import io.geekpigeon.midiplayer.feature.settings.SettingsScreen
 import io.geekpigeon.midiplayer.feature.soundfont.SoundFontScreen
-import io.geekpigeon.midiplayer.ui.PlaceholderScreen
 
 // T0.1 navigation shell; P1 integration: player/library wired to real
 // :feature:* screens (T1.4/T2.2), soundfont/settings remain placeholders
@@ -126,7 +126,11 @@ fun MidiPigeonNavHost(modifier: Modifier = Modifier) {
                 )
             }
             composable(MidiPigeonRoutes.SOUNDFONT) { SoundFontScreen() }
-            composable(MidiPigeonRoutes.SETTINGS) { PlaceholderScreen(R.string.nav_settings) }
+            composable(MidiPigeonRoutes.SETTINGS) {
+                SettingsScreen(
+                    onNavigateToSoundFonts = { navController.navigate(MidiPigeonRoutes.SOUNDFONT) },
+                )
+            }
         }
     }
 }

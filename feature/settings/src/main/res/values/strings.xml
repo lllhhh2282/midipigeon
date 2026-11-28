@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 设置页（plan §8 页面5，T6.3） -->
+    <string name="settings_title">设置</string>
+    <string name="settings_back">返回</string>
+    <string name="settings_section_soundfont">音色库</string>
+    <string name="settings_default_soundfont">默认音色库</string>
+    <string name="settings_default_soundfont_auto">自动（首个可用音色库）</string>
+    <string name="settings_section_playback">播放</string>
+    <string name="settings_transpose_drums">移调作用打击乐</string>
+    <string name="settings_transpose_drums_hint">开启后，变调同样作用于第 10 通道的打击乐声部</string>
+    <string name="settings_section_eq">EQ 预设</string>
+    <string name="settings_section_about">关于</string>
+    <string name="settings_version">版本</string>
+    <string name="settings_version_unknown">未知</string>
+    <string name="settings_licenses">开源许可证</string>
+    <string name="settings_licenses_title">开源许可证</string>
+    <string name="settings_diagnose">运行诊断</string>
+    <string name="eq_preset_flat">平直</string>
+    <string name="eq_preset_pop">流行</string>
+    <string name="eq_preset_classical">古典</string>
+    <string name="eq_preset_bass_boost">低音增强</string>
+    <string name="eq_preset_vocal">人声</string>
+</resources>

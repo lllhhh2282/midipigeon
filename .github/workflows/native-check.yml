@@ -1,0 +1,42 @@
+name: native-check
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - 'scripts/check-16k.py'
+      - '.github/workflows/native-check.yml'
+  pull_request:
+    paths:
+      - 'native/**'
+
+jobs:
+  cross-compile-and-align:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup host toolchain (meson/ninja/pkg-config/glib build deps)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential python3-pip ninja-build \
+            pkg-config cmake zip unzip
+          pip3 install meson
+
+      - name: Install NDK r27
+        run: |
+          yes | sdkmanager --sdk_root=$ANDROID_SDK_ROOT \
+            "ndk;27.0.12077973" "cmake;3.22.1" > /dev/null
+          echo "ANDROID_NDK=$ANDROID_SDK_ROOT/ndk/27.0.12077973" >> "$GITHUB_ENV"
+
+      # build_all.sh was authored on a Windows/MSYS2 host; the vendored
+      # tools/ path self-heals only there. If the Linux path regresses,
+      # fix setup_tools() first (see native/BUILD_LOG.md).
+      - name: Cross-compile all ABIs
+        run: ./native/build_all.sh
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
+
+      - name: 16KB LOAD alignment check (contract E)
+        run: python3 scripts/check-16k.py

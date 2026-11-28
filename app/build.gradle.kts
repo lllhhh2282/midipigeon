@@ -56,6 +56,7 @@ dependencies {
     implementation(project(":core:playback"))
     // T3.5/T4: ExportService + MidiIoRouter + virtual MIDI device (manifest-declared)
     implementation(project(":core:midiio"))
+    implementation(libs.androidx.glance.appwidget)
     implementation(project(":feature:player"))
     implementation(project(":feature:library"))
     implementation(project(":feature:soundfont"))

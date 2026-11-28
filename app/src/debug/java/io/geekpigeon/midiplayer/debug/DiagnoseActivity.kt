@@ -95,6 +95,7 @@ class DiagnoseActivity : ComponentActivity() {
         }
     }
 
+    @Suppress("UnspecifiedRegisterReceiverFlag") // API<33 branch has no flag overload
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { DiagnoseScreen() }

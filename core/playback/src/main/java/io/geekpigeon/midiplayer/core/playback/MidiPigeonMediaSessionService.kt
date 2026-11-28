@@ -9,6 +9,7 @@ import android.os.IBinder
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import dagger.hilt.android.AndroidEntryPoint
+import io.geekpigeon.midiplayer.core.data.LibraryRepository
 import javax.inject.Inject
 
 /** 1.11.1 中 [MediaLibrarySession] 为 [MediaLibraryService] 的嵌套类型。 */
@@ -32,8 +33,9 @@ private typealias MediaLibrarySession = MediaLibraryService.MediaLibrarySession
  * media3 的通知/前台机制（MediaNotificationManager 的内部控制器）不会启动
  * （裸 startForegroundService 不会触发 onGetSession 的自动注册路径）。
  *
- * Library 浏览节点（onGetLibraryRoot/onGetChildren，Android Auto 用）按
- * plan §9 属 T6.1，本类只放空 Callback。
+ * Library 浏览节点（onGetLibraryRoot/onGetItem/onGetChildren，Android Auto 用，
+ * plan §9）由 [MediaLibraryBrowseCallback] 提供（T6.1）；数据经
+ * [LibraryRepository.create] 直连，不经 Hilt（保持服务现有注入面不变）。
  */
 @AndroidEntryPoint
 class MidiPigeonMediaSessionService : MediaLibraryService() {
@@ -56,12 +58,13 @@ class MidiPigeonMediaSessionService : MediaLibraryService() {
         }
     }
 
-    /** T6.1（Android Auto 浏览）前的最小 Callback：库方法默认返回 not-supported。 */
-    private val libraryCallback = object : MediaLibrarySession.Callback {}
+    /** T6.1：Android Auto 库浏览（最近/收藏/全部/专辑/艺术家 → Song 叶子）。 */
+    private lateinit var libraryCallback: MediaLibraryBrowseCallback
 
     override fun onCreate() {
         super.onCreate()
         player = MidiPigeonPlayer(controller)
+        libraryCallback = MediaLibraryBrowseCallback(LibraryRepository.create(this))
         val builder = MediaLibrarySession.Builder(this, player, libraryCallback)
         buildSessionActivity()?.let { builder.setSessionActivity(it) }
         session = builder.build()
@@ -77,6 +80,7 @@ class MidiPigeonMediaSessionService : MediaLibraryService() {
         session
 
     override fun onDestroy() {
+        libraryCallback.shutdown()
         unbindService(focusGuardConnection)
         session.release()
         super.onDestroy()

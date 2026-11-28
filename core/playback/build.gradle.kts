@@ -20,6 +20,7 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:midi"))
     implementation(project(":core:synth"))
+    implementation(project(":core:data")) // T6.1: LibraryRepository（Auto 媒体浏览数据源）
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)

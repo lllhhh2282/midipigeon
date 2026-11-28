@@ -1,0 +1,15 @@
+MIDIPigeon 是一款基于 FluidSynth 的现代开源 Android MIDI 文件播放器。
+支持标准 MIDI 文件（格式 0/1/2）与高质量 SoundFont（SF2/SF3）合成，
+内置 MIT 许可证的 FluidR3Mono 音色库，开箱即播。
+
+- Material Design 3 动态取色界面
+- 全面 SAF 曲库：文件夹/专辑/艺术家浏览，收藏、最近播放、评分
+- 每通道混音台：静音/独奏/音量/声像
+- 变速不变调、变调不变速（默认豁免打击乐）
+- Piano Roll 瀑布、频谱、示波器、乐谱四视图
+- WAV / OGG 离线导出
+- USB / BLE MIDI 输入、虚拟 MIDI 音源、MIDI 输出路由
+- 媒体通知、线控、Android Auto、桌面小部件
+- 原生库 16KB 页对齐，适配新一代设备
+
+GPL-3.0-or-later。无账号、无广告、无跟踪。

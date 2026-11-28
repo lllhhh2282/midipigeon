@@ -4,7 +4,8 @@
   Tracks append their components (services, receivers, activities) in clearly
   marked sections; existing lines must never be modified or removed by tracks.
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- ===== Permissions (complete set declared up-front by orchestrator) ===== -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -69,10 +70,13 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <!-- ===== W-int (P1): Media3 MediaLibraryService ===== -->
+        <!-- tools:ignore: lint's Instantiatable check can't see through Media3's
+             generic MediaLibraryService<T> supertype (false positive). -->
         <service
             android:name=".core.playback.MidiPigeonMediaSessionService"
             android:exported="true"
-            android:foregroundServiceType="mediaPlayback">
+            android:foregroundServiceType="mediaPlayback"
+            tools:ignore="Instantiatable">
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaLibraryService" />
             </intent-filter>

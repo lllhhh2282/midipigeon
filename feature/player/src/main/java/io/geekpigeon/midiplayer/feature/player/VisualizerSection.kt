@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.geekpigeon.midiplayer.core.midi.MidiEvent
 import io.geekpigeon.midiplayer.core.synth.PcmBlock
+import io.geekpigeon.midiplayer.feature.player.score.ScoreView
 import io.geekpigeon.midiplayer.feature.player.visualizer.DRUM_CHANNEL
 import io.geekpigeon.midiplayer.feature.player.visualizer.NoteBar
 import io.geekpigeon.midiplayer.feature.player.visualizer.SpectrumAnalyzer
@@ -93,21 +94,14 @@ internal fun VisualizerSection(
             0 -> PianoRollView(events, positionMs, isPlaying, tempoScale)
             1 -> SpectrumView(pcmFeed)
             2 -> OscilloscopeView(pcmFeed)
-            else -> VisualizerSurface {
-                // 乐谱页（DP-2/T5.x）落地前保持占位。
-                Text(
-                    text = stringResource(R.string.player_visualizer_placeholder, tabs[selectedTab]),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            else -> ScoreView(events, positionMs)
         }
     }
 }
 
-/** 三个视图共用的圆角底衬容器。 */
+/** 视图共用的圆角底衬容器（乐谱视图 [ScoreView] 亦复用）。 */
 @Composable
-private fun VisualizerSurface(content: @Composable BoxScope.() -> Unit) {
+internal fun VisualizerSurface(content: @Composable BoxScope.() -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()

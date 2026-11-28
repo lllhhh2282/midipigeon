@@ -1,0 +1,47 @@
+name: device
+
+# Manual-only per plan §12: emulator runs are slow; trigger deliberately.
+on:
+  workflow_dispatch:
+    inputs:
+      system_image:
+        description: '16KB-page system image, e.g. system-images;android-35;google_apis;x86_64'
+        required: false
+        default: ''
+
+jobs:
+  emulator-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Native libs (from cache or rebuild)
+        run: ./native/build_all.sh || true
+        env:
+          SKIP_DEPS: '1'
+
+      - name: Instrumented smoke test (16KB image when provided)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          system-image: ${{ inputs.system_image || 'default' }}
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -n io.geekpigeon.midiplayer.debug/.debug.DiagnoseActivity
+            adb shell am broadcast -a io.geekpigeon.midiplayer.debug.RUN_ALL
+            sleep 90
+            adb logcat -d -s MidiPigeonDiag | tail -60
+
+      - name: JUnit XML
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: instrumented-results
+          path: app/build/outputs/androidTest-results/
+          if-no-files-found: ignore

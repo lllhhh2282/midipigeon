@@ -1,0 +1,17 @@
+MIDIPigeon is a modern, open-source MIDI file player for Android built on
+FluidSynth. It plays Standard MIDI Files (SMF format 0/1/2) with high-quality
+SoundFont synthesis (SF2/SF3), and ships with the MIT-licensed FluidR3Mono
+soundfont so it works out of the box.
+
+Features:
+- Material Design 3 interface with dynamic color
+- Full SAF-based library: browse by folder, album, artist; favorites, recents, ratings
+- Per-channel mixer: mute / solo / volume / pan
+- Tempo scale (pitch-preserving) and transpose (drum-exempt by default)
+- Live visualizers: piano-roll waterfall, spectrum, oscilloscope, staff notation
+- Offline export to WAV / OGG
+- USB / Bluetooth LE MIDI input, virtual MIDI device, MIDI output routing
+- Media notification, headset controls, Android Auto, home-screen widget
+- 16 KB page-size native libraries for current-generation devices
+
+GPL-3.0-or-later. No accounts, no ads, no tracking.
