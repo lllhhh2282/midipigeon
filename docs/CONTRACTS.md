@@ -164,6 +164,16 @@ void     mp_shutdown();
 
 SOLO 逻辑不求值于 native：Kotlin 侧求值 effective mute 后仅下发 MUTE（plan §5）。
 
+### 契约 C 实现约定（T0.2 落地后补记，冻结）
+
+- Kotlin 侧声明：`io.geekpigeon.midiplayer.core.synth.NativeEngine`（object，`System.loadLibrary("midipigeon")`），
+  static external 方法名与 mp_* 一一对应；`JNI_OnLoad` 通过 `RegisterNatives` 绑定到该类，
+  该类必须在加载时存在（缺失不报错、仅告警，故声明文件先行落地）。
+- C 边界中 `mp_fluid_version` 返回 `const char*`（`mp_fluid_version_cstr`，静态存储）；
+  JNI 侧正常返回 jstring。Kotlin 只经 `NativeEngine.mp_fluid_version()` 访问。
+- `mp_submit_events` JNI 签名为 `([J)V`：事件数 = 数组长度 / 2，按契约 A2 位打包。
+- `mp_read_pcm` JNI 签名为 `([F)I`：数组容量 = 2 × maxFrames（交错立体声），返回实际帧数。
+
 ## 契约 E — 原生构建产物（W-native → 全轨）
 
 - 产物：`native/dist/<abi>/libmidipigeon.so` → 复制进 `app/src/main/jniLibs/<abi>/`
