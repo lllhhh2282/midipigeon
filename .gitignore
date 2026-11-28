@@ -21,6 +21,9 @@ gen/
 # JNI / native
 native/build/
 native/dist/
+native/prefix/
+native/tarballs/
+native/src/
 native/src/**/build/
 app/src/main/jniLibs/
 

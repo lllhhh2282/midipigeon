@@ -3,18 +3,19 @@ package io.geekpigeon.midiplayer
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import dagger.hilt.android.AndroidEntryPoint
 import io.geekpigeon.midiplayer.core.ui.theme.MidiPigeonTheme
+import io.geekpigeon.midiplayer.navigation.MidiPigeonNavHost
 
-/**
- * P0 stub: real themed navigation shell is delivered by W-shell (T0.1).
- * Kept minimal but compiling so the app assembles before the theme lands.
- */
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {
             MidiPigeonTheme {
-                androidx.compose.material3.Text("MIDIPigeon")
+                MidiPigeonNavHost()
             }
         }
     }

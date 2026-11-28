@@ -1,13 +1,17 @@
 package io.geekpigeon.midiplayer.core.ui.theme
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 
-// Placeholder color schemes — W-shell (T0.1) replaces these with full MD3
-// dynamic-color theming. Kept minimal so the P0 baseline compiles.
+// Static MD3 baseline palettes: fallback for Android 9–11 and for
+// dynamic-color-off. Android 12+ follows wallpaper via dynamic schemes.
 
 private val LightColors = lightColorScheme()
 private val DarkColors = darkColorScheme()
@@ -18,11 +22,16 @@ fun MidiPigeonTheme(
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    // dynamicColor honored by the full T0.1 implementation; intentionally
-    // unused in this placeholder to avoid dead placeholder logic.
-    @Suppress("UNUSED_VARIABLE") val unused = dynamicColor
+    val colorScheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            val context = LocalContext.current
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        darkTheme -> DarkColors
+        else -> LightColors
+    }
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
+        colorScheme = colorScheme,
         content = content,
     )
 }

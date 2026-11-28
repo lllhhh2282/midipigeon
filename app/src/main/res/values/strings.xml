@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MIDIPigeon</string>
+
+    <!-- T0.1 navigation shell labels -->
+    <string name="nav_player">播放</string>
+    <string name="nav_library">曲库</string>
+    <string name="nav_soundfont">音色库</string>
+    <string name="nav_settings">设置</string>
 </resources>
