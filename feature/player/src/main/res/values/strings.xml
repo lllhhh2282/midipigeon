@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- T1.4 player screen -->
+    <string name="player_idle_title">未在播放</string>
+    <string name="player_play">播放</string>
+    <string name="player_pause">暂停</string>
+    <string name="player_previous">上一首</string>
+    <string name="player_next">下一首</string>
+    <string name="player_tab_piano_roll">瀑布</string>
+    <string name="player_tab_spectrum">频谱</string>
+    <string name="player_tab_oscilloscope">示波器</string>
+    <string name="player_tab_score">乐谱</string>
+    <string name="player_visualizer_placeholder">%1$s 视图（占位，后续里程碑实现）</string>
+</resources>

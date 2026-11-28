@@ -1,0 +1,4 @@
+C: /c native binary,noacl,posix=0 0 0
+D: /d native binary,noacl,posix=0 0 0
+E: /e native binary,noacl,posix=0 0 0
+none /cygdrive cygdrive binary,posix=0,user 0 0

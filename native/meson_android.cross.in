@@ -1,0 +1,38 @@
+# Meson cross file template for Android NDK builds (W-native).
+# Placeholders are substituted by native/build_all.sh:
+#   @CLANG@     absolute path to clang.exe
+#   @CLANGXX@   absolute path to clang++.exe
+#   @AR@        llvm-ar.exe
+#   @RANLIB@    llvm-ranlib.exe
+#   @STRIP@     llvm-strip.exe
+#   @PKGCONFIG@ pkg-config.exe
+#   @TRIPLE@    clang --target triple incl. API level, e.g. aarch64-linux-android28
+#   @SYSROOT@   NDK llvm sysroot
+#   @CPUFAMILY@/@CPU@  meson host_machine cpu descriptions
+#   @PREFIX_INC@/@PREFIX_LIB@ per-ABI dependency prefix dirs (libffi/pcre2/iconv)
+[binaries]
+c = ['@CLANG@', '--target=@TRIPLE@', '--sysroot=@SYSROOT@']
+cpp = ['@CLANGXX@', '--target=@TRIPLE@', '--sysroot=@SYSROOT@']
+ar = '@AR@'
+ranlib = '@RANLIB@'
+strip = '@STRIP@'
+pkg-config = '@PKGCONFIG@'
+
+[host_machine]
+system = 'android'
+cpu_family = '@CPUFAMILY@'
+cpu = '@CPU@'
+endian = 'little'
+
+[properties]
+sysroot = '@SYSROOT@'
+
+[built-in options]
+default_library = 'shared'
+# -Wno-error=format-* : glib builds its gio CLI tools with -Werror=format=2,
+# which clang rejects for the gettext()-based format strings; the tools are
+# not shipped, so downgrade those two diagnostics back to warnings.
+c_args = ['-I@PREFIX_INC@', '-Wno-error=format-nonliteral', '-Wno-error=format-security']
+c_link_args = ['-L@PREFIX_LIB@', '-Wl,-z,max-page-size=16384']
+cpp_args = ['-I@PREFIX_INC@', '-Wno-error=format-nonliteral', '-Wno-error=format-security']
+cpp_link_args = ['-L@PREFIX_LIB@', '-Wl,-z,max-page-size=16384']
