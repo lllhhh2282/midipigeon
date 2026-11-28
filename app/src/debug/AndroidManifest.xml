@@ -6,7 +6,7 @@
     <application>
         <activity
             android:name=".debug.DiagnoseActivity"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/app_name" />
     </application>
 </manifest>

@@ -12,7 +12,9 @@
 set -u
 
 PKG="io.geekpigeon.midiplayer.debug"
-DIAG="$PKG/.debug.DiagnoseActivity"
+# Component: applicationId (with .debug suffix) / fully-qualified class
+# (namespace io.geekpigeon.midiplayer + .debug.DiagnoseActivity).
+DIAG="$PKG/io.geekpigeon.midiplayer.debug.DiagnoseActivity"
 ACTION_RUN_ALL="io.geekpigeon.midiplayer.debug.RUN_ALL"
 TAG="MidiPigeonDiag"
 

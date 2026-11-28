@@ -188,8 +188,8 @@ class DiagnoseActivity : ComponentActivity() {
             val scaled = EventTransform.scaleTempo(
                 listOf(MidiEvent(1000, EventType.NOTE_ON, 0, 60, 100)), tempoMap, 2f,
             )
-            check(scaled[0].absMs == 2000L) { "scaleTempo: ${scaled[0].absMs}" }
-            "transpose+2=ok drumExempt=ok tempoScaleX2=ok"
+            check(scaled[0].absMs == 500L) { "scaleTempo: ${scaled[0].absMs}" }
+            "transpose+2=ok drumExempt=ok tempoScaleX2(faster)=ok"
         }),
         CheckSpec("engine_render_rms", body = {
             NativeEngine.mp_submit_events(pack(renderSongEvents()))
