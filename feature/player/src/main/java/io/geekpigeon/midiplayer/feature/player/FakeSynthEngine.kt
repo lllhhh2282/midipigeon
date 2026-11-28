@@ -63,6 +63,8 @@ class FakeSynthEngine : SynthEngine {
 
     override fun setTranspose(semitones: Int) = Unit
 
+    override fun sendLiveEvent(event: MidiEvent) = Unit
+
     override fun setChannel(
         ch: Int,
         mute: Boolean,

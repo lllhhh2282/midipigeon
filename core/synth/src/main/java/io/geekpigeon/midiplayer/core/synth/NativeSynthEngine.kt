@@ -128,6 +128,11 @@ class NativeSynthEngine @Inject constructor(
         resubmitPreservingPosition()
     }
 
+    override fun sendLiveEvent(event: MidiEvent) {
+        if (event.type == io.geekpigeon.midiplayer.core.midi.EventType.SYSEX) return
+        NativeEngine.mp_submit_live(EventPacker.pack(listOf(event)))
+    }
+
     override fun setChannel(
         ch: Int,
         mute: Boolean,

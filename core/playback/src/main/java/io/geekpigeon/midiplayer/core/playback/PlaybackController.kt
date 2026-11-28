@@ -70,6 +70,13 @@ class PlaybackController @Inject constructor(
     @Volatile private var explicitSoundFontPath: String? = null
     @Volatile private var ducked = false
 
+    /**
+     * 【P4 输出路由】prepare 时的事件流副本回调（W-io 接线）：设置为非空后，
+     * 每次成功装载曲目都会收到完整扁平事件序列（含移调/变速变换后），
+     * 由订阅方自行做实时外发调度。null = 不外发。
+     */
+    @Volatile var eventTap: ((List<MidiEvent>) -> Unit)? = null
+
     init {
         scope.launch {
             state
@@ -266,6 +273,7 @@ class PlaybackController @Inject constructor(
         }
 
         engine.prepare(events)
+        eventTap?.invoke(events)
         reapplyMixer()
         _state.update {
             it.copy(

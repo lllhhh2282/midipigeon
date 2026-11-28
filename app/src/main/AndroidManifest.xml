@@ -89,9 +89,15 @@
             <intent-filter>
                 <action android:name="android.media.midi.MidiDeviceService" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
             <meta-data
                 android:name="android.media.midi.MidiDeviceService"
                 android:resource="@xml/midi_device_info" />
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/device_filter" />
         </service>
         <!-- ===== W-shell (P0.5): .debug.DiagnoseActivity (debug build only) ===== -->
 

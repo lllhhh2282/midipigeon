@@ -61,4 +61,15 @@ class PlayerViewModel @Inject constructor(
     fun seekTo(ms: Long) = controller.seekTo(ms)
     fun skipToPrevious() = controller.skipToPrevious()
     fun skipToNext() = controller.skipToNext()
+
+    fun setTempoScale(x: Float) = controller.setTempoScale(x)
+    fun setTranspose(semitones: Int) = controller.setTranspose(semitones)
+    fun setChannel(
+        ch: Int,
+        mute: Boolean,
+        solo: Boolean,
+        volume: Int,
+        pan: Int,
+        programOverride: Int?,
+    ) = controller.setChannel(ch, mute, solo, volume, pan, programOverride)
 }

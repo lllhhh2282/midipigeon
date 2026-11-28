@@ -24,6 +24,9 @@ object NativeEngine {
 
     /** Packed event stream per contract A2 (2 x int64 per event), absMs-sorted. */
     external fun mp_submit_events(packed: LongArray)
+
+    /** Live injection (contract C, P4): executed immediately, not sequencer-timed. */
+    external fun mp_submit_live(packed: LongArray)
     external fun mp_play()
     external fun mp_pause()
     external fun mp_seek_ms(ms: Long)

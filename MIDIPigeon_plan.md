@@ -401,6 +401,7 @@ interface SynthEngine {
     fun play(); fun pause(); fun seekTo(ms: Long)
     fun setTempoScale(x: Float)
     fun setTranspose(semitones: Int)          // 打击乐豁免在事件变换层做
+    fun sendLiveEvent(event: MidiEvent)       // 【P4 新增】实时注入（MIDI IO 输入），立即生效
     fun setChannel(ch: Int, mute: Boolean, solo: Boolean, volume: Int, pan: Int, programOverride: Int?)
     fun setReverb(room: Float, damp: Float, level: Float)
     fun setChorus(voices: Int, level: Float)
@@ -420,6 +421,7 @@ void mp_submit_events(const int64_t* packed, int count);  // 打包事件流，�
 void mp_play(); void mp_pause(); void mp_seek_ms(int64_t ms);
 void mp_set_tempo_scale(float x);
 void mp_all_notes_off();                       // 【P0 新增】暂停/切歌原子静音
+void mp_submit_live(const int64_t* packed, int count);  // 【P4 新增】实时事件注入（契约 A2 打包，立即执行）
 void mp_cc(int ch, int ctl, int val);          // mixer/FX 实时参数（cc 编号空间含自定义扩展）
 jint mp_read_pcm(jfloat* out, jint maxFrames); // 【P0 新增】可视化环形缓冲读取，返回帧数
 jlong mp_get_position_ms();                    // 【P0 新增】已播放毫秒
