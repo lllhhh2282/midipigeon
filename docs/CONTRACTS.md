@@ -114,6 +114,7 @@ interface SynthEngine {
     fun seekTo(ms: Long)
     fun setTempoScale(x: Float)
     fun setTranspose(semitones: Int)           // 打击乐豁免在事件变换层做
+    fun setTransposePolicy(applyToDrums: Boolean)  // 【P6 新增】设置项「移调作用打击乐」，默认 false
     /**
      * 【P4 新增】实时注入单个通道事件（MIDI IO 输入轨），不经 sequencer 定时，
      * 立即交给合成器发声/生效。仅供外部设备/虚拟口输入；SYSEX 忽略。

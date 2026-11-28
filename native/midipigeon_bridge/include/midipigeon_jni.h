@@ -9,6 +9,7 @@
 //   mp_fluid_version()Ljava/lang/String;
 //   mp_load_sf(Ljava/lang/String;)Z
 //   mp_submit_events([J)V          // 2 int64 per event, contract A2 packing
+//   mp_submit_live([J)V            // P4: live injection, same packing, immediate
 //   mp_play()V
 //   mp_pause()V
 //   mp_seek_ms(J)V
@@ -40,6 +41,11 @@ int mp_load_sf(const char* path);
 // (2 x int64 per event: absMs|type<<48|ch<<56, p1<<32|p2), sorted by absMs.
 // Replaces the previous stream and rewinds the sequencer to 0 ms.
 void mp_submit_events(const int64_t* packed, int count);
+
+// Real-time injection (P4): same contract-A2 packing, but events are
+// dispatched to the synthesizer immediately in submission order, bypassing
+// the sequencer clock and ignoring absMs. Thread-safe (engine mutex).
+void mp_submit_live(const int64_t* packed, int count);
 
 void mp_play(void);
 void mp_pause(void);

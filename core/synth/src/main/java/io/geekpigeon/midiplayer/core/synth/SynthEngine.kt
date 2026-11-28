@@ -45,6 +45,8 @@ interface SynthEngine {
     fun seekTo(ms: Long)
     fun setTempoScale(x: Float)
     fun setTranspose(semitones: Int)          // drum exemption applied in transform layer
+    fun setTransposePolicy(applyToDrums: Boolean)  // P6 setting "transpose affects drums", default false
+    fun sendLiveEvent(event: MidiEvent)       // P4 live injection (MIDI IO input), immediate
     fun setChannel(
         ch: Int,
         mute: Boolean,

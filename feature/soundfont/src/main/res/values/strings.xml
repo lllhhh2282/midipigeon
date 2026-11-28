@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 音色库管理页（plan §6） -->
+    <string name="soundfont_title">音色库</string>
+    <string name="soundfont_import">导入音色库（SF2 / SF3）</string>
+    <string name="soundfont_refresh">重新扫描</string>
+    <string name="soundfont_active_header">当前生效：%1$s</string>
+    <string name="soundfont_empty">尚无音色库。点右上角「导入」选择 SF2 / SF3 文件。</string>
+    <string name="soundfont_source_files">本地文件</string>
+    <string name="soundfont_source_assets">内置</string>
+    <string name="soundfont_item_meta">%1$s · %2$s · %3$s</string>
+    <string name="soundfont_active">当前生效</string>
+    <string name="soundfont_action_activate">启用</string>
+    <string name="soundfont_action_delete">删除</string>
+    <string name="soundfont_imported">已导入 %1$s</string>
+    <string name="soundfont_import_failed">导入失败：%1$s</string>
+    <string name="soundfont_import_name_missing">无法读取文件名</string>
+    <string name="soundfont_unsupported">仅支持 SF2 / SF3 格式</string>
+    <string name="soundfont_activated">已启用 %1$s</string>
+    <string name="soundfont_activate_failed">启用失败：%1$s</string>
+    <string name="soundfont_deleted">已删除 %1$s</string>
+    <string name="soundfont_delete_failed">删除失败：%1$s</string>
+</resources>

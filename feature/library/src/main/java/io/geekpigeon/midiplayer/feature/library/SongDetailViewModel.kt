@@ -3,8 +3,6 @@ package io.geekpigeon.midiplayer.feature.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.geekpigeon.midiplayer.core.data.LibraryRepository
-import io.geekpigeon.midiplayer.core.data.db.AppDatabase
-import io.geekpigeon.midiplayer.core.data.db.SongEntity
 import io.geekpigeon.midiplayer.core.model.Song
 import io.geekpigeon.midiplayer.core.model.TrackInfo
 import kotlinx.coroutines.flow.SharingStarted
@@ -14,8 +12,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * §7.3 metadata as persisted by the importer (plan): lyrics are stored
- * newline-joined, time signature as "n/d", key signature as "sf:major".
+ * §7.3 metadata as surfaced by :core:data's [LibraryRepository.observeSongDetail]
+ * (SongDetail domain model added in T2.3-补).
  */
 data class SongMetadata(
     val lyricsLines: List<String> = emptyList(),
@@ -33,29 +31,29 @@ data class SongDetailUiState(
 )
 
 /**
- * T2.3 detail page ViewModel.
- *
- * Base song info, tracks, favorite and rating all go through
- * [LibraryRepository]. The §7.3 metadata columns (lyrics / copyright / time &
- * key signature) are not surfaced by the repository facade yet, so they are
- * read straight from the Room row via :core:data's public [AppDatabase].
- * Once W-data exposes a detail API this class drops its [db] dependency.
+ * T2.3 detail page ViewModel — all data through [LibraryRepository]
+ * (observeSong / observeTracks / observeSongDetail); the temporary
+ * AppDatabase bypass is gone after W-data shipped the detail API.
  */
 class SongDetailViewModel(
     private val repository: LibraryRepository,
-    private val db: AppDatabase,
     private val songUri: String,
 ) : ViewModel() {
 
     val uiState: StateFlow<SongDetailUiState> = combine(
         repository.observeSong(songUri),
         repository.observeTracks(songUri),
-        db.songDao().observeByUri(songUri),
-    ) { song, tracks, entity ->
+        repository.observeSongDetail(songUri),
+    ) { song, tracks, detail ->
         SongDetailUiState(
-            song = song,
+            song = song ?: detail?.song,
             tracks = tracks,
-            metadata = entity.toMetadata(),
+            metadata = SongMetadata(
+                lyricsLines = detail?.lyricsLines ?: emptyList(),
+                copyright = detail?.copyright,
+                timeSignature = detail?.timeSignature,
+                keySignature = detail?.keySignature,
+            ),
         )
     }.stateIn(
         scope = viewModelScope,
@@ -75,24 +73,5 @@ class SongDetailViewModel(
     /** Feeds 最近播放 when the user plays from the detail page. */
     fun markPlayed() {
         viewModelScope.launch { repository.markPlayed(songUri) }
-    }
-
-    private fun SongEntity?.toMetadata(): SongMetadata {
-        if (this == null) return SongMetadata()
-        return SongMetadata(
-            lyricsLines = lyrics?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() }
-                ?: emptyList(),
-            copyright = copyright,
-            timeSignature = timeSignature?.let { raw ->
-                val n = raw.substringBefore('/').toIntOrNull()
-                val d = raw.substringAfter('/', "").toIntOrNull()
-                if (n != null && d != null) n to d else null
-            },
-            keySignature = keySignature?.let { raw ->
-                val sf = raw.substringBefore(':').toIntOrNull()
-                val major = raw.substringAfter(':', "true").toBooleanStrictOrNull()
-                if (sf != null && major != null) sf to major else null
-            },
-        )
     }
 }

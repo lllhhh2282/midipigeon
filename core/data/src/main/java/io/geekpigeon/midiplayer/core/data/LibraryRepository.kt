@@ -9,12 +9,14 @@ import io.geekpigeon.midiplayer.core.data.db.PlayQueueEntity
 import io.geekpigeon.midiplayer.core.data.db.SoundFontFileEntity
 import io.geekpigeon.midiplayer.core.data.db.SongEntity
 import io.geekpigeon.midiplayer.core.data.db.TrackEntity
+import io.geekpigeon.midiplayer.core.data.db.toDetail
 import io.geekpigeon.midiplayer.core.data.db.toDomain
 import io.geekpigeon.midiplayer.core.data.meta.SongMetadataImporter
 import io.geekpigeon.midiplayer.core.data.scan.MidiTreeScanner
 import io.geekpigeon.midiplayer.core.model.ChannelMixerState
 import io.geekpigeon.midiplayer.core.model.PlayQueueEntry
 import io.geekpigeon.midiplayer.core.model.Song
+import io.geekpigeon.midiplayer.core.model.SongDetail
 import io.geekpigeon.midiplayer.core.model.SoundFontInfo
 import io.geekpigeon.midiplayer.core.model.TrackInfo
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +46,10 @@ class LibraryRepository(
 
     fun observeSong(uri: String): Flow<Song?> =
         db.songDao().observeByUri(uri).map { it?.toDomain() }
+
+    /** Detail-page view (plan §7.3): song + lyrics / copyright / time & key signature. */
+    fun observeSongDetail(songUri: String): Flow<SongDetail?> =
+        db.songDao().observeByUri(songUri).map { it?.toDetail() }
 
     fun observeFavorites(): Flow<List<Song>> =
         db.songDao().observeFavorites().map { list -> list.map(SongEntity::toDomain) }

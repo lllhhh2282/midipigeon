@@ -1,0 +1,8 @@
+<resources>
+    <string name="mp_export_channel_name">导出</string>
+    <string name="mp_export_foreground_title">正在导出 %1$s</string>
+    <string name="mp_export_done_title">导出完成</string>
+    <string name="mp_export_failed_title">导出失败</string>
+    <string name="mp_export_done">已导出 %1$s</string>
+    <string name="mp_export_busy">已有导出任务进行中</string>
+</resources>

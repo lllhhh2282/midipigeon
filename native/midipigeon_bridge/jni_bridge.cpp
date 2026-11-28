@@ -73,6 +73,11 @@ void mp_submit_events(const int64_t* packed, int count) {
     Engine::instance().submitEvents(unpackEvents(packed, count));
 }
 
+void mp_submit_live(const int64_t* packed, int count) {
+    if (packed == nullptr || count <= 0) return;
+    Engine::instance().submitLive(unpackEvents(packed, count));
+}
+
 void mp_play() { Engine::instance().play(); }
 void mp_pause() { Engine::instance().pause(); }
 void mp_seek_ms(int64_t ms) { Engine::instance().seekMs(ms); }
@@ -121,6 +126,16 @@ extern "C" JNIEXPORT void JNICALL Java_NativeEngine_mp_1submit_1events(JNIEnv* e
     std::vector<int64_t> buf(static_cast<size_t>(len));
     env->GetLongArrayRegion(packed, 0, len, buf.data());
     mp_submit_events(buf.data(), static_cast<int>(len / 2));
+}
+
+extern "C" JNIEXPORT void JNICALL Java_NativeEngine_mp_1submit_1live(JNIEnv* env, jclass,
+                                                                     jlongArray packed) {
+    if (packed == nullptr) return;
+    const jsize len = env->GetArrayLength(packed);
+    if (len < 2) return;
+    std::vector<int64_t> buf(static_cast<size_t>(len));
+    env->GetLongArrayRegion(packed, 0, len, buf.data());
+    mp_submit_live(buf.data(), static_cast<int>(len / 2));
 }
 
 extern "C" JNIEXPORT void JNICALL Java_NativeEngine_mp_1play(JNIEnv*, jclass) { mp_play(); }
@@ -191,6 +206,8 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
          reinterpret_cast<void*>(&Java_NativeEngine_mp_1load_1sf)},
         {"mp_submit_events", "([J)V",
          reinterpret_cast<void*>(&Java_NativeEngine_mp_1submit_1events)},
+        {"mp_submit_live", "([J)V",
+         reinterpret_cast<void*>(&Java_NativeEngine_mp_1submit_1live)},
         {"mp_play", "()V", reinterpret_cast<void*>(&Java_NativeEngine_mp_1play)},
         {"mp_pause", "()V", reinterpret_cast<void*>(&Java_NativeEngine_mp_1pause)},
         {"mp_seek_ms", "(J)V", reinterpret_cast<void*>(&Java_NativeEngine_mp_1seek_1ms)},

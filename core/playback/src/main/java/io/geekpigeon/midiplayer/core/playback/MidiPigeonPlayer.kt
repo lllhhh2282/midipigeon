@@ -1,0 +1,218 @@
+package io.geekpigeon.midiplayer.core.playback
+
+import android.os.Looper
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.common.util.UnstableApi
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import io.geekpigeon.midiplayer.core.model.PlaybackState
+import io.geekpigeon.midiplayer.core.model.PlaybackStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+/**
+ * Media3 `Player` 桥（T1.6，plan §9）：把 [PlaybackController] 的状态/能力镜像成一个
+ * Media3 [Player]，供 `MediaLibrarySession` 使用——通知栏、蓝牙耳机/线控按键（AVRCP）、
+ * 锁屏控制全部经 session → 本类 → [PlaybackController] 这一条路径。
+ *
+ * 设计要点（对照 `androidx.media3.common.SimpleBasePlayer` 源码语义）：
+ * - **Timeline = 播放队列快照**：`BasePlayer.seekToNext/seekToPrevious` 只在
+ *   timeline 存在下/上一窗口时才路由到 `handleSeek`（队尾/队首走 `ignoreSeek` 空转），
+ *   因此把 [PlaybackController.queueSnapshot] 整队放进 `State.playlist`，
+ *   蓝牙「下一首」按键才会到达本类，再映射回 controller 的 skipTo*。
+ * - **状态镜像**：订阅 [PlaybackState]（含引擎 positionMs ≥10Hz），在主线程重建
+ *   [State] 快照并 `invalidateState()`；播放中位置由 State 自动外推
+ *   （`playWhenReady && STATE_READY` → extrapolating supplier），无需高频推送。
+ * - **命令直通**：play/pause/seek/上下曲/setMediaItems 全部同步转发到 controller
+ *   （controller 自身是异步装载的），返回 immediateVoidFuture()。
+ *
+ * 实例生命周期跟随 [MidiPigeonMediaSessionService]（service onCreate 构建、
+ * onDestroy 随 session 释放）。
+ */
+@OptIn(UnstableApi::class)
+class MidiPigeonPlayer(
+    private val controller: PlaybackController,
+) : SimpleBasePlayer(Looper.getMainLooper()) {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** 主线程写入、任意线程读取的 State 快照（getState 可能非主线程被问）。 */
+    @Volatile
+    private var snapshot: State = buildSnapshot(controller.state.value)
+
+    /** 最近一次快照的队列（handleSeek 按 index 取 uri 用，替代高版本已移除的 mediaItemAt）。 */
+    @Volatile
+    private var lastQueue: List<String> = emptyList()
+
+    init {
+        scope.launch {
+            controller.state.collect { s ->
+                snapshot = buildSnapshot(s)
+                invalidateState()
+            }
+        }
+    }
+
+    override fun getState(): State = snapshot
+
+    // ---- SimpleBasePlayer 命令处理：全部直通 PlaybackController ----
+
+    override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        if (playWhenReady) controller.play() else controller.pause()
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleSeek(
+        mediaItemIndex: Int,
+        positionMs: Long,
+        seekCommand: Int,
+    ): ListenableFuture<*> {
+        when (seekCommand) {
+            Player.COMMAND_SEEK_TO_NEXT,
+            Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+            -> controller.skipToNext()
+
+            Player.COMMAND_SEEK_TO_PREVIOUS,
+            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+            -> controller.skipToPrevious()
+
+            Player.COMMAND_SEEK_BACK ->
+                controller.seekTo((controller.state.value.positionMs - seekBackIncrement).coerceAtLeast(0))
+
+            Player.COMMAND_SEEK_FORWARD ->
+                controller.seekTo(controller.state.value.positionMs + seekForwardIncrement)
+
+            else -> when {
+                // 队尾 ignoreSeek 等情况：无明确目标，不动作。
+                mediaItemIndex == C.INDEX_UNSET -> Unit
+                mediaItemIndex != currentMediaItemIndex && mediaItemIndex in lastQueue.indices ->
+                    controller.openSong(lastQueue[mediaItemIndex])
+                positionMs == C.TIME_UNSET -> controller.seekTo(0L)
+                else -> controller.seekTo(positionMs)
+            }
+        }
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleSetMediaItems(
+        mediaItems: List<MediaItem>,
+        startIndex: Int,
+        startPositionMs: Long,
+    ): ListenableFuture<*> {
+        if (mediaItems.isNotEmpty()) {
+            controller.playQueue(mediaItems.map { it.mediaId }, startIndex)
+        }
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleStop(): ListenableFuture<*> {
+        controller.pause()
+        controller.seekTo(0L)
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleRelease(): ListenableFuture<*> {
+        scope.cancel()
+        return Futures.immediateVoidFuture()
+    }
+
+    // ---- 快照构建 ----
+
+    private fun buildSnapshot(s: PlaybackState): State {
+        val (queue, queueIndex) = controller.queueSnapshot()
+        lastQueue = queue
+        val currentUri = s.currentSongUri
+        val currentIndex = currentUri
+            ?.let { uri -> queue.indexOf(uri).takeIf { it >= 0 } ?: queueIndex }
+            ?: C.INDEX_UNSET
+
+        val playlist = ImmutableList.builder<MediaItemData>()
+        queue.forEachIndexed { index, uri ->
+            val item = MediaItem.Builder()
+                .setMediaId(uri)
+                .setUri(uri)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(displayTitle(uri))
+                        .setIsPlayable(true)
+                        .setIsBrowsable(false)
+                        .build()
+                )
+                .build()
+            playlist.add(
+                MediaItemData.Builder(uri)
+                    .setMediaItem(item)
+                    .setDurationUs(
+                        if (index == currentIndex && s.durationMs > 0) s.durationMs * 1000
+                        else C.TIME_UNSET
+                    )
+                    .setIsSeekable(true)
+                    .build()
+            )
+        }
+
+        val (playbackState, playWhenReady, isLoading) = when (s.status) {
+            PlaybackStatus.LOADING -> Triple(Player.STATE_BUFFERING, false, true)
+            PlaybackStatus.PLAYING -> Triple(Player.STATE_READY, true, false)
+            PlaybackStatus.PAUSED -> Triple(Player.STATE_READY, false, false)
+            PlaybackStatus.IDLE, PlaybackStatus.ERROR ->
+                // 空队列时 State 校验要求 IDLE/ENDED；有队列时 ERROR 也降级为 IDLE。
+                Triple(Player.STATE_IDLE, false, false)
+        }
+
+        val commands = Player.Commands.Builder()
+            .add(Player.COMMAND_PLAY_PAUSE)
+            .add(Player.COMMAND_STOP)
+            .add(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+            .add(Player.COMMAND_SEEK_BACK)
+            .add(Player.COMMAND_SEEK_FORWARD)
+            .add(Player.COMMAND_SEEK_TO_NEXT)
+            .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+            .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+            .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+            .add(Player.COMMAND_SEEK_TO_MEDIA_ITEM)
+            .add(Player.COMMAND_SEEK_TO_DEFAULT_POSITION)
+            .add(Player.COMMAND_SET_MEDIA_ITEM)
+            .add(Player.COMMAND_CHANGE_MEDIA_ITEMS)
+            .add(Player.COMMAND_GET_METADATA)
+            .add(Player.COMMAND_GET_CURRENT_MEDIA_ITEM)
+            .add(Player.COMMAND_GET_TIMELINE)
+            .build()
+
+        return State.Builder()
+            .setAvailableCommands(commands)
+            .setPlaylist(playlist.build())
+            .setCurrentMediaItemIndex(currentIndex)
+            .setPlayWhenReady(playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            .setPlaybackState(playbackState)
+            .setIsLoading(isLoading)
+            .setContentPositionMs(s.positionMs.coerceAtLeast(0L))
+            .setSeekBackIncrementMs(SEEK_BACK_INCREMENT_MS)
+            .setSeekForwardIncrementMs(SEEK_FORWARD_INCREMENT_MS)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            .build()
+    }
+
+    private fun displayTitle(uri: String): String =
+        uri.substringAfterLast('/').substringBefore('?').takeIf { it.isNotBlank() } ?: uri
+
+    companion object {
+        private const val SEEK_BACK_INCREMENT_MS = 10_000L
+        private const val SEEK_FORWARD_INCREMENT_MS = 10_000L
+    }
+}

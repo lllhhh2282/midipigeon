@@ -92,6 +92,7 @@ public:
     bool loadSoundfont(const std::string& path);
     void unloadSoundfont();
     void submitEvents(std::vector<EngineEvent> events);  // replaces current list, rewinds to 0
+    void submitLive(std::vector<EngineEvent> events);    // P4: immediate dispatch, not sequencer-timed
     void play();
     void pause();
     void seekMs(int64_t ms);
@@ -159,6 +160,9 @@ private:
     // 10-band EQ (contract C: CTL_EQ_BASE + band), dB gains, applied on PCM path.
     static constexpr int kEqBands = 10;
     static const double kEqFreqs[kEqBands];
+    // Scratch capacity preallocated outside the audio callback (covers any
+    // realistic Oboe burst; renderInto keeps a grow fallback for safety).
+    static constexpr int kScratchFrames = 16384;
     float eqGainDb_[kEqBands];
     Biquad eqLeft_[kEqBands];
     Biquad eqRight_[kEqBands];

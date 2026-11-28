@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.midi.MidiManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -32,11 +33,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import io.geekpigeon.midiplayer.core.midi.EventTransform
 import io.geekpigeon.midiplayer.core.midi.EventType
 import io.geekpigeon.midiplayer.core.midi.MidiEvent
 import io.geekpigeon.midiplayer.core.midi.SmfParser
 import io.geekpigeon.midiplayer.core.midi.TempoMap
+import io.geekpigeon.midiplayer.core.playback.MediaSessionSelfCheck
+import io.geekpigeon.midiplayer.core.playback.PlaybackController
 import io.geekpigeon.midiplayer.core.synth.NativeEngine
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -45,6 +52,13 @@ import java.util.concurrent.Executors
 import java.util.zip.ZipFile
 import kotlin.math.log10
 import kotlin.math.sqrt
+
+/** T1.6：DiagnoseActivity 非 @AndroidEntryPoint，经 EntryPoint 取 PlaybackController。 */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface DiagnosePlaybackEntryPoint {
+    fun playbackController(): PlaybackController
+}
 
 /**
  * Device-side self-diagnose page (plan §13.1) — the only runtime-verification
@@ -220,11 +234,19 @@ class DiagnoseActivity : ComponentActivity() {
             val mm = getSystemService(Context.MIDI_SERVICE) as MidiManager
             "devices=${mm.devices.size}"
         }),
-        CheckSpec(
-            "media_key_callback",
-            skipReason = "pending W-int T1.6 (MediaSession not wired yet)",
-            body = { "" },
-        ),
+        CheckSpec("media_key_callback", body = {
+            val mid = File(cacheDir, "diag_media_key.mid")
+            mid.writeBytes(smfTestBytes())
+            val controller = EntryPointAccessors.fromApplication(
+                applicationContext,
+                DiagnosePlaybackEntryPoint::class.java,
+            ).playbackController()
+            MediaSessionSelfCheck.run(
+                applicationContext,
+                controller,
+                Uri.fromFile(mid).toString(),
+            )
+        }),
     )
 
     /** 16KB LOAD-alignment echo (plan §13.1): parse the ELF header of the

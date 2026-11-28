@@ -128,6 +128,13 @@ class NativeSynthEngine @Inject constructor(
         resubmitPreservingPosition()
     }
 
+    @Volatile private var transposeDrums = false
+
+    override fun setTransposePolicy(applyToDrums: Boolean) {
+        transposeDrums = applyToDrums
+        if (transposeSemis != 0) resubmitPreservingPosition()
+    }
+
     override fun sendLiveEvent(event: MidiEvent) {
         if (event.type == io.geekpigeon.midiplayer.core.midi.EventType.SYSEX) return
         NativeEngine.mp_submit_live(EventPacker.pack(listOf(event)))
@@ -191,7 +198,8 @@ class NativeSynthEngine @Inject constructor(
 
     private fun transformedEvents(): List<MidiEvent> {
         val base = preparedEvents
-        return if (transposeSemis == 0) base else EventTransform.transpose(base, transposeSemis)
+        return if (transposeSemis == 0) base
+        else EventTransform.transpose(base, transposeSemis, applyToDrums = transposeDrums)
     }
 
     private fun resubmitPreservingPosition() {

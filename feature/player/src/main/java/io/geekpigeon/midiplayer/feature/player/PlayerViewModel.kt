@@ -5,8 +5,12 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.geekpigeon.midiplayer.core.model.PlaybackState
 import io.geekpigeon.midiplayer.core.model.PlaybackStatus
+import io.geekpigeon.midiplayer.core.midi.MidiEvent
 import io.geekpigeon.midiplayer.core.playback.PlaybackController
+import io.geekpigeon.midiplayer.core.synth.PcmBlock
+import io.geekpigeon.midiplayer.core.synth.SynthEngine
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -42,6 +46,7 @@ data class PlayerUiState(
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
     private val controller: PlaybackController,
+    synthEngine: SynthEngine,
 ) : ViewModel() {
 
     /** Controller truth: internal status + engine positionMs merged. */
@@ -51,6 +56,10 @@ class PlayerViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = PlayerUiState(),
         )
+
+    /** 【T3.4】Visualizer feeds: raw PCM blocks + current song's flat events. */
+    val pcmFeed: Flow<PcmBlock> = synthEngine.pcmFeed
+    val currentEvents: StateFlow<List<MidiEvent>> = controller.currentEvents
 
     /** Library tap-to-play entry (wired from :feature:library via NavHost). */
     fun openSong(uri: String) = controller.openSong(uri)
@@ -64,6 +73,7 @@ class PlayerViewModel @Inject constructor(
 
     fun setTempoScale(x: Float) = controller.setTempoScale(x)
     fun setTranspose(semitones: Int) = controller.setTranspose(semitones)
+    fun setTransposePolicy(applyToDrums: Boolean) = controller.setTransposePolicy(applyToDrums)
     fun setChannel(
         ch: Int,
         mute: Boolean,

@@ -24,6 +24,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.media3.session) // T1.6: MediaLibraryService + SimpleBasePlayer
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 }

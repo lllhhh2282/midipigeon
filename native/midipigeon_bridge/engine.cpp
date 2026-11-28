@@ -95,6 +95,8 @@ bool Engine::init() {
         eqLeft_[b].setPeaking(kEqFreqs[b], 1.0, 0.0, synthRate_);
         eqRight_[b].setPeaking(kEqFreqs[b], 1.0, 0.0, synthRate_);
     }
+    scratchL_.resize(kScratchFrames);
+    scratchR_.resize(kScratchFrames);
     ensureSynth(synthRate_);
     if (synth_ == nullptr) {
         LOGE("engine init failed: synth could not be created");
@@ -116,6 +118,10 @@ void Engine::ensureSynth(double sampleRate) {
         settings_ = nullptr;
     }
     synthRate_ = sampleRate;
+    // EQ biquad coefficients are sample-rate dependent; rebuild them whenever
+    // the synth is (re)created at a new rate (first init, stream open, device
+    // switch) so bands stay tuned to kEqFreqs.
+    for (int b = 0; b < kEqBands; ++b) updateEqBand(b);
     settings_ = new_fluid_settings();
     fluid_settings_setnum(settings_, "synth.sample-rate", sampleRate);
     fluid_settings_setnum(settings_, "synth.gain", 0.8);
@@ -216,6 +222,17 @@ void Engine::submitEvents(std::vector<EngineEvent> events) {
     if (synth_ != nullptr) {
         fluid_synth_all_notes_off(synth_, -1);
         fluid_synth_all_sounds_off(synth_, -1);
+    }
+}
+
+void Engine::submitLive(std::vector<EngineEvent> events) {
+    std::lock_guard<std::mutex> lk(m_);
+    if (synth_ == nullptr) return;
+    // Live events bypass the sequencer clock entirely (contract C, P4):
+    // dispatch immediately in submission order; absMs is ignored and
+    // SYSEX falls through dispatchEvent's default case and is dropped.
+    for (const EngineEvent& ev : events) {
+        dispatchEvent(ev);
     }
 }
 

@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
@@ -44,8 +45,9 @@ import kotlinx.coroutines.withContext
  *   （orchestrator 后续打包 FluidR3Mono 时的落地位，惰性复制到 files）。
  * - 播放完毕自动下一首：position 接近 duration 时步进。
  *
- * 前台服务/音频焦点由 [PlaybackService] 持有；本类只在 play 时
- * `startForegroundService` 拉起服务，焦点回调通过 [pause]/[setDucked] 回流。
+ * 前台/通知/媒体键由 [MidiPigeonMediaSessionService]（Media3）承担；音频焦点与
+ * 拔耳机守护由 [PlaybackService] 持有（随会话服务绑定存活）。本类在 play 时
+ * `startForegroundService` 拉起会话服务，焦点回调通过 [pause]/[setDucked] 回流。
  */
 @Singleton
 class PlaybackController @Inject constructor(
@@ -66,6 +68,10 @@ class PlaybackController @Inject constructor(
 
     private var currentFile: MidiFile? = null
     private var loadedSoundFontPath: String? = null
+
+    /** 【T3.4 可视化】当前曲目扁平事件流（已剔除 SYSEX、absMs 排序）。 */
+    private val _currentEvents = MutableStateFlow<List<MidiEvent>>(emptyList())
+    val currentEvents: StateFlow<List<MidiEvent>> = _currentEvents.asStateFlow()
 
     @Volatile private var explicitSoundFontPath: String? = null
     @Volatile private var ducked = false
@@ -134,15 +140,20 @@ class PlaybackController @Inject constructor(
         scope.launch { loadInternal(uris[queueIndex], autoPlay = true) }
     }
 
+    /** T1.6：MediaSession Player 桥接用——队列快照（uri 列表 + 当前下标），单次加锁读取。 */
+    fun queueSnapshot(): Pair<List<String>, Int> = synchronized(queue) { queue.toList() to queueIndex }
+
     // ---- 传输控制 ----
 
     fun play() {
         if (_state.value.currentSongUri == null || _state.value.status == PlaybackStatus.LOADING) return
         engine.play()
         _state.update { it.copy(status = PlaybackStatus.PLAYING) }
+        // T1.6：通知/前台/媒体键由 Media3 MediaLibraryService 承担（替换 T1.2 最小通知）；
+        // 音频焦点/拔耳机守护仍由 PlaybackService 持有，随会话服务绑定存活。
         ContextCompat.startForegroundService(
             context,
-            Intent(context, PlaybackService::class.java),
+            Intent(context, MidiPigeonMediaSessionService::class.java),
         )
     }
 
@@ -204,6 +215,11 @@ class PlaybackController @Inject constructor(
         val semis = semitones.coerceIn(-24, 24)
         engine.setTranspose(semis)
         _state.update { it.copy(transpose = semis) }
+    }
+
+    /** 设置项「移调作用打击乐」（契约 B P6 新增；默认豁免）。 */
+    fun setTransposePolicy(applyToDrums: Boolean) {
+        engine.setTransposePolicy(applyToDrums)
     }
 
     fun setChannel(
@@ -274,6 +290,7 @@ class PlaybackController @Inject constructor(
 
         engine.prepare(events)
         eventTap?.invoke(events)
+        _currentEvents.value = events
         reapplyMixer()
         _state.update {
             it.copy(

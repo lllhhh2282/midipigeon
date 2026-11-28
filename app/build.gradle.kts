@@ -15,6 +15,8 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        // T1.3 W-int: runner for the single instrumented smoke test (plan §13)
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -52,6 +54,8 @@ dependencies {
     implementation(project(":core:midi"))
     // T1.2: PlaybackController + PlaybackService (manifest-declared)
     implementation(project(":core:playback"))
+    // T3.5/T4: ExportService + MidiIoRouter + virtual MIDI device (manifest-declared)
+    implementation(project(":core:midiio"))
     implementation(project(":feature:player"))
     implementation(project(":feature:library"))
     implementation(project(":feature:soundfont"))
@@ -72,4 +76,12 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.navigation.compose)
+
+    // T1.3 W-int: the project's only androidTest (plan §13) needs JUnit4 on device.
+    // toml is orchestrator-owned/frozen, so coordinates are inline; move them to
+    // catalog aliases if instrumentation tests ever grow (they must not, plan §13).
+    // Note: ext:junit alone does NOT contain AndroidJUnitRunner (device-only gap,
+    // compile passes without it) — androidx.test:runner is required.
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
 }

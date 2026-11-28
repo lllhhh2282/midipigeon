@@ -401,6 +401,7 @@ interface SynthEngine {
     fun play(); fun pause(); fun seekTo(ms: Long)
     fun setTempoScale(x: Float)
     fun setTranspose(semitones: Int)          // 打击乐豁免在事件变换层做
+    fun setTransposePolicy(applyToDrums: Boolean)  // 【P6 新增】设置项「移调作用打击乐」，默认 false
     fun sendLiveEvent(event: MidiEvent)       // 【P4 新增】实时注入（MIDI IO 输入），立即生效
     fun setChannel(ch: Int, mute: Boolean, solo: Boolean, volume: Int, pan: Int, programOverride: Int?)
     fun setReverb(room: Float, damp: Float, level: Float)

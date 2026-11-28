@@ -49,3 +49,9 @@
 - [done] SONAME/DT_NEEDED 一致；libsndfile 链 vorbis（SF3 可用）
 - [done] app-debug.apk 打入全部 36 个 .so；:app:assembleDebug BUILD SUCCESSFUL
 - 调试开关：MP_DEBUG_ENV=1 可在 fluidsynth 步骤前转储环境
+
+## 进展追加（P4 · T4.1 mp_submit_live）
+- [done] bridge 新增契约 C `mp_submit_live`：engine.h/cpp `Engine::submitLive`（持 `m_` 锁按提交序立即 `dispatchEvent`，absMs 忽略、SYSEX 走 default 丢弃）；jni_bridge.cpp C 符号 + JNI `Java_NativeEngine_mp_1submit_1live`（`([J)V`）+ RegisterNatives 注册；include/midipigeon_jni.h 补声明
+- [done] `SKIP_LIBS=1 ./native/build_all.sh` 重建 3 ABI（仅 bridge 重编 + collect + jniLibs + check_align）
+- [done] check_align.sh 72/72 PASS；`scripts/check-16k.py` 72 libraries / 246 LOAD segments PASS（exit=0）
+- [done] llvm-readelf 确认 `mp_submit_live` 与 `Java_NativeEngine_mp_1submit_1live` 导出（arm64-v8a）

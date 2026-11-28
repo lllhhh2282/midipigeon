@@ -40,7 +40,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.geekpigeon.midiplayer.core.data.LibraryRepository
-import io.geekpigeon.midiplayer.core.data.db.AppDatabase
 import io.geekpigeon.midiplayer.core.model.MidiFileFormat
 import io.geekpigeon.midiplayer.core.model.Song
 import io.geekpigeon.midiplayer.core.model.TrackInfo
@@ -64,9 +63,8 @@ fun SongDetailScreen(
 ) {
     val context = LocalContext.current
     val repository = rememberRepository(context)
-    val db = rememberDatabase(context)
     val viewModel: SongDetailViewModel = viewModel(key = "songDetail") {
-        SongDetailViewModel(repository, db, songUri)
+        SongDetailViewModel(repository, songUri)
     }
     val state by viewModel.uiState.collectAsState()
 
@@ -88,10 +86,6 @@ private fun formatDate(epochMs: Long): String =
 @Composable
 private fun rememberRepository(context: Context): LibraryRepository =
     remember { LibraryRepository.create(context.applicationContext) }
-
-@Composable
-private fun rememberDatabase(context: Context): AppDatabase =
-    remember { AppDatabase.get(context.applicationContext) }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
