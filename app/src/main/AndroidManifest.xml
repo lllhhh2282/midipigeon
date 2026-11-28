@@ -47,6 +47,10 @@
         </activity>
 
         <!-- ===== W-playback (P1): foreground playback service ===== -->
+        <service
+            android:name=".core.playback.PlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
         <!-- ===== W-int (P1): Media3 MediaLibraryService ===== -->
         <!-- ===== W-io (P4): MidiDeviceService ===== -->
         <!-- ===== W-shell (P0.5): .debug.DiagnoseActivity (debug build only) ===== -->

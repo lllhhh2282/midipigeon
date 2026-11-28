@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug-only manifest: declares the device self-diagnose activity (plan §13.1).
+     Merged automatically by AGP for debug builds. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <activity
+            android:name=".debug.DiagnoseActivity"
+            android:exported="false"
+            android:label="@string/app_name" />
+    </application>
+</manifest>
