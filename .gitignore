@@ -1,0 +1,39 @@
+# Gradle
+.gradle/
+build/
+*/build/
+out/
+local.properties
+*.iml
+.idea/
+.cxx/
+captures/
+
+# Android
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+bin/
+gen/
+
+# JNI / native
+native/build/
+native/dist/
+native/src/**/build/
+app/src/main/jniLibs/
+
+# Secrets & local config
+*.keystore
+!debug.keystore
+*.jks
+.env
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temp
+.gradle-bootstrap/
+*.log
