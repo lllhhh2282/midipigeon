@@ -80,7 +80,7 @@ jobs:
 
       - name: Cross-compile native libs (3 ABIs) + 16KB check
         run: |
-          ./native/build_all.sh
+          bash native/build_all.sh
           python3 scripts/check-16k.py
 
       - name: Grant gradlew
