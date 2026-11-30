@@ -1,0 +1,12 @@
+1.0.0 — first stable release
+
+Modern MIDI file player built on FluidSynth:
+- Material You design, dynamic color
+- SoundFont library management (SF2/SF3), ships FluidR3Mono (MIT)
+- SAF-based library: folder/album/artist browsing, favorites, recents, ratings
+- Pitch-preserving tempo, transpose (drum-exempt by default), master volume
+- Live visualizers: piano-roll waterfall, spectrum, oscilloscope
+- Offline export to WAV/OGG (concurrent with playback)
+- USB / BLE MIDI input, virtual MIDI device, output routing
+- Media notification, headset controls, Android Auto, home widget
+- 16 KB page-size native libraries
