@@ -74,6 +74,9 @@ jobs:
           $SDKMANAGER "build-tools;37.0.0" "platform-tools" "platforms;android-37.2" ||
             $SDKMANAGER "build-tools;37.0.0" "platform-tools" "platforms;android-37"
 
+      - name: Grant gradlew
+        run: chmod +x gradlew
+
       - name: Restore keystore from secrets
         env:
           MP_KEYSTORE_BASE64: ${{ secrets.MP_KEYSTORE_BASE64 }}
