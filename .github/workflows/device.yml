@@ -1,3 +1,4 @@
+# Copyright (C) 2026 GeekPigeon
 name: device
 
 # Manual-only per plan §12: emulator runs are slow; trigger deliberately.

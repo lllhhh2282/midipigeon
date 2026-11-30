@@ -1,3 +1,4 @@
+# Copyright (C) 2026 GeekPigeon
 #!/usr/bin/env bash
 # MIDIPigeon native build pipeline (T0.2, W-native).
 #

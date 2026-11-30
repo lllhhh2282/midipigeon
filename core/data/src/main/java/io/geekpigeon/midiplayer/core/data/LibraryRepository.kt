@@ -1,3 +1,4 @@
+// Copyright (C) 2026 GeekPigeon
 package io.geekpigeon.midiplayer.core.data
 
 import android.content.Context

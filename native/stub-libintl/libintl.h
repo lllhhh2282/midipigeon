@@ -1,3 +1,4 @@
+// Copyright (C) 2026 GeekPigeon
 // proxy-libintl equivalent for the Android cross build (W-native).
 //
 // glib's meson requires `dependency('intl')` to resolve; bionic has no

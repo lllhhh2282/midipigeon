@@ -1,3 +1,4 @@
+// Copyright (C) 2026 GeekPigeon
 package io.geekpigeon.midiplayer.core.data.db
 
 import io.geekpigeon.midiplayer.core.model.ChannelMixerState

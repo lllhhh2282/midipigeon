@@ -1,3 +1,4 @@
+// Copyright (C) 2026 GeekPigeon
 // Public C boundary of libmidipigeon.so — contract C (docs/CONTRACTS.md).
 //
 // Kotlin binding (owned by W-playback, :core:synth): declare a class

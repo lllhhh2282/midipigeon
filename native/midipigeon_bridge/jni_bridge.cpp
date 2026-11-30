@@ -1,3 +1,4 @@
+// Copyright (C) 2026 GeekPigeon
 // JNI boundary of libmidipigeon.so (contract C, docs/CONTRACTS.md).
 //
 // Two ways to reach the engine, both backed by the same mp::Engine singleton:

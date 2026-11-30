@@ -1,3 +1,4 @@
+// Copyright (C) 2026 GeekPigeon
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.hilt)

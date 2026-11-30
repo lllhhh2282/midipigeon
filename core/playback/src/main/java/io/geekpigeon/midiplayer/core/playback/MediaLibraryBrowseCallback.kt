@@ -1,3 +1,4 @@
+// Copyright (C) 2026 GeekPigeon
 package io.geekpigeon.midiplayer.core.playback
 
 import androidx.media3.common.MediaItem

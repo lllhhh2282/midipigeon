@@ -1,3 +1,4 @@
+# Copyright (C) 2026 GeekPigeon
 #!/usr/bin/env python3
 """16KB LOAD-segment alignment check for every produced .so (plan 3.2 / contract E).
 

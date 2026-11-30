@@ -1,3 +1,4 @@
+// Copyright (C) 2026 GeekPigeon
 plugins {
     alias(libs.plugins.kotlin.jvm)
 }

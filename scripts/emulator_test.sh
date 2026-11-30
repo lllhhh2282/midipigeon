@@ -1,3 +1,4 @@
+# Copyright (C) 2026 GeekPigeon
 #!/usr/bin/env bash
 # scripts/emulator_test.sh — self-service instrumented smoke test on a headless
 # emulator (plan §13.3, task T1.3 W-int).

@@ -1,3 +1,4 @@
+// Copyright (C) 2026 GeekPigeon
 package io.geekpigeon.midiplayer.feature.player.visualizer
 
 import io.geekpigeon.midiplayer.core.synth.PcmBlock

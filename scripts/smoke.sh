@@ -1,3 +1,4 @@
+# Copyright (C) 2026 GeekPigeon
 #!/usr/bin/env bash
 # scripts/smoke.sh — one-command device smoke test (plan §13.2).
 #

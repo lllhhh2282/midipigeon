@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 GeekPigeon -->
 <!--
   Orchestrator-owned manifest (plan §15.2-3).
   Tracks append their components (services, receivers, activities) in clearly

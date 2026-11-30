@@ -1,3 +1,4 @@
+// Copyright (C) 2026 GeekPigeon
 // MIDIPigeon native engine (W-native).
 // Wraps FluidSynth + Oboe into the contract-C entry points exported by
 // libmidipigeon.so. See docs/CONTRACTS.md (contract C / A2).

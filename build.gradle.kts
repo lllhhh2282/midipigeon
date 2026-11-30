@@ -1,3 +1,4 @@
+// Copyright (C) 2026 GeekPigeon
 // Top-level build file. Plugins are declared here (apply=false) and applied
 // in module build files. The version catalog lives in gradle/libs.versions.toml
 // (orchestrator-owned shared file — tracks may only append entries, never

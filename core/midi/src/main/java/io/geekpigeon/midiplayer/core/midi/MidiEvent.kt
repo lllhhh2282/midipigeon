@@ -1,3 +1,4 @@
+// Copyright (C) 2026 GeekPigeon
 package io.geekpigeon.midiplayer.core.midi
 
 /** One channel event at an absolute time (contract A). */

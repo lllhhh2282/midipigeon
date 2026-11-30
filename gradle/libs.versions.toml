@@ -1,3 +1,4 @@
+# Copyright (C) 2026 GeekPigeon
 # Orchestrator-owned shared version catalog (plan §15.2-3: append-only for tracks).
 
 [versions]

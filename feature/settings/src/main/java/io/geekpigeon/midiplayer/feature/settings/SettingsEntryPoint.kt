@@ -1,3 +1,4 @@
+// Copyright (C) 2026 GeekPigeon
 package io.geekpigeon.midiplayer.feature.settings
 
 import dagger.hilt.EntryPoint

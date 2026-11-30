@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 GeekPigeon -->
 <resources>
     <!-- T2.2 library screen -->
     <string name="library_title">曲库</string>
