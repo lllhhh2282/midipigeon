@@ -1,5 +1,7 @@
 package io.geekpigeon.midiplayer.feature.player
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -15,11 +17,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,10 +31,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,6 +45,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,9 +55,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.geekpigeon.midiplayer.core.midi.EventType
 import io.geekpigeon.midiplayer.core.midi.MidiEvent
+import io.geekpigeon.midiplayer.core.midiio.ExportContract
+import io.geekpigeon.midiplayer.core.midiio.ExportService
 import io.geekpigeon.midiplayer.core.model.PlaybackState
 import io.geekpigeon.midiplayer.core.model.PlaybackStatus
 import io.geekpigeon.midiplayer.core.synth.PcmBlock
+import io.geekpigeon.midiplayer.core.synth.RenderFormat
 import io.geekpigeon.midiplayer.core.ui.theme.MidiPigeonTheme
 import java.util.Locale
 import kotlin.math.sin
@@ -102,6 +112,53 @@ internal fun PlayerScreenContent(
 ) {
     val playback = state.playback
     val idleTitle = stringResource(R.string.player_idle_title)
+    val context = LocalContext.current
+
+    // 导出（plan §10）：选格式 → 系统保存对话框 → ExportService 前台执行。
+    var showExportDialog by remember { mutableStateOf(false) }
+    fun onExportResult(outUri: android.net.Uri?, format: RenderFormat) {
+        val src = playback.currentSongUri
+        if (outUri != null && src != null) {
+            ExportService.start(
+                context = context,
+                uri = src,
+                outFormat = format,
+                outUri = outUri.toString(),
+                applyMixer = true,
+                displayName = state.songTitle,
+            )
+        }
+    }
+    val exportWavLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(ExportContract.MIME_WAV),
+    ) { onExportResult(it, RenderFormat.WAV) }
+    val exportOggLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(ExportContract.MIME_OGG),
+    ) { onExportResult(it, RenderFormat.OGG) }
+
+    if (showExportDialog) {
+        AlertDialog(
+            onDismissRequest = { showExportDialog = false },
+            title = { Text(stringResource(R.string.player_export)) },
+            text = { Text(stringResource(R.string.player_export_choose_format)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showExportDialog = false
+                    playback.currentSongUri?.let { src ->
+                        exportWavLauncher.launch(ExportContract.suggestedName(src, RenderFormat.WAV))
+                    }
+                }) { Text("WAV") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showExportDialog = false
+                    playback.currentSongUri?.let { src ->
+                        exportOggLauncher.launch(ExportContract.suggestedName(src, RenderFormat.OGG))
+                    }
+                }) { Text("OGG") }
+            },
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -170,7 +227,7 @@ internal fun PlayerScreenContent(
             )
         }
 
-        // Transport controls.
+        // Transport controls (+ 导出入口在右下角)。
         Box(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.align(Alignment.Center),
@@ -201,6 +258,16 @@ internal fun PlayerScreenContent(
                         contentDescription = stringResource(R.string.player_next),
                     )
                 }
+            }
+            IconButton(
+                onClick = { showExportDialog = true },
+                enabled = playback.currentSongUri != null,
+                modifier = Modifier.align(Alignment.CenterEnd),
+            ) {
+                Icon(
+                    Icons.Filled.FileDownload,
+                    contentDescription = stringResource(R.string.player_export),
+                )
             }
         }
 

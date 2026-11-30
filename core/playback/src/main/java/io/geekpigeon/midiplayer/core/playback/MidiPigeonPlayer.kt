@@ -52,9 +52,9 @@ class MidiPigeonPlayer(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    /** 主线程写入、任意线程读取的 State 快照（getState 可能非主线程被问）。 */
-    @Volatile
-    private var snapshot: State = buildSnapshot(controller.state.value)
+    // 注意声明顺序：snapshot 的初始化（buildSnapshot → displayTitle）会读取
+    // titles/lastQueue，它们必须先于 snapshot 初始化，否则拿到 null（字段
+    // 初始化按声明顺序执行）。
 
     /** 最近一次快照的队列（handleSeek 按 index 取 uri 用，替代高版本已移除的 mediaItemAt）。 */
     @Volatile
@@ -63,6 +63,10 @@ class MidiPigeonPlayer(
     /** 已解析的媒体标题缓存（uri → title），解析完成后 invalidateState 刷新。 */
     @Volatile
     private var titles: Map<String, String> = emptyMap()
+
+    /** 主线程写入、任意线程读取的 State 快照（getState 可能非主线程被问）。 */
+    @Volatile
+    private var snapshot: State = buildSnapshot(controller.state.value)
 
     init {
         scope.launch {

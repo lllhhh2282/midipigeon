@@ -4,6 +4,8 @@
     <string name="player_idle_title">未在播放</string>
     <string name="player_play">播放</string>
     <string name="player_pause">暂停</string>
+    <string name="player_export">导出为音频</string>
+    <string name="player_export_choose_format">选择导出格式（后台导出，完成后通知）</string>
     <string name="player_previous">上一首</string>
     <string name="player_next">下一首</string>
     <string name="player_tab_piano_roll">瀑布</string>

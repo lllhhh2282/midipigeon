@@ -25,6 +25,7 @@ dependencies {
     implementation(project(":core:synth"))
     implementation(project(":core:ui"))
     implementation(project(":core:playback"))
+    implementation(project(":core:midiio"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material3)
