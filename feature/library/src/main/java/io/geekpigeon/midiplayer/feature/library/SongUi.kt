@@ -44,6 +44,14 @@ fun folderDisplayName(folderUri: String): String =
         .getOrDefault(folderUri)
         .substringAfterLast('/')
 
+/** 文件名显示：解码 URI 末段并去扩展名（"primary:Music/x.mid" → "x"）；失败回退歌曲标题。 */
+fun songFilename(song: Song): String =
+    runCatching { Uri.decode(Uri.parse(song.uri).lastPathSegment) ?: song.uri }
+        .getOrDefault(song.uri)
+        .substringAfterLast('/')
+        .substringBeforeLast('.')
+        .ifEmpty { song.title }
+
 /** 1-based MIDI channel numbers used by [mask] (bit0..bit15), e.g. "1, 10". */
 fun formatChannelMask(mask: Int): String =
     (0..15).filter { (mask shr it) and 1 == 1 }.joinToString { (it + 1).toString() }
@@ -69,6 +77,9 @@ fun formatKeySignature(sf: Int, major: Boolean, majorLabel: String, minorLabel: 
 /**
  * One library row: title + artist/album + duration, heart toggle and an
  * overflow menu leading to the metadata detail page (T2.3).
+ *
+ * [headlineText] is resolved by the screen/VM layer (song title by default,
+ * decoded file name when the 文件名 toggle is on).
  */
 @Composable
 fun SongListItem(
@@ -77,6 +88,7 @@ fun SongListItem(
     onDetailClick: () -> Unit,
     onToggleFavorite: (Song) -> Unit,
     modifier: Modifier = Modifier,
+    headlineText: String = song.title,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val subtitle = listOfNotNull(song.artist ?: song.album, formatDurationMs(song.durationMs))
@@ -84,7 +96,7 @@ fun SongListItem(
 
     ListItem(
         headlineContent = {
-            Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(headlineText, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         supportingContent = {
             Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)

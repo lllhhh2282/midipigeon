@@ -20,14 +20,4 @@
     <string name="player_transpose_value">%1$+d 半音</string>
     <string name="player_transpose_down">降半音</string>
     <string name="player_transpose_up">升半音</string>
-
-    <!-- T3.6 mixer sheet -->
-    <string name="player_open_mixer">混音台</string>
-    <string name="player_mixer_title">混音台</string>
-    <string name="player_mixer_channel">CH %1$d</string>
-    <string name="player_mixer_drum">鼓</string>
-    <string name="player_mixer_mute">M</string>
-    <string name="player_mixer_solo">S</string>
-    <string name="player_mixer_volume">音量</string>
-    <string name="player_mixer_pan">声像</string>
 </resources>

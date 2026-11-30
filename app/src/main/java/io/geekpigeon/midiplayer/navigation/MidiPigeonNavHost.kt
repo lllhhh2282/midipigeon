@@ -128,7 +128,19 @@ fun MidiPigeonNavHost(modifier: Modifier = Modifier) {
             composable(MidiPigeonRoutes.SOUNDFONT) { SoundFontScreen() }
             composable(MidiPigeonRoutes.SETTINGS) {
                 SettingsScreen(
-                    onNavigateToSoundFonts = { navController.navigate(MidiPigeonRoutes.SOUNDFONT) },
+                    onNavigateToSoundFonts = {
+                        // Same options as the bottom bar: settings' state is saved
+                        // and restored, so tapping 设置 in the nav bar returns
+                        // here. A plain navigate() left the graph in a state where
+                        // the tab switch misbehaved (user-reported).
+                        navController.navigate(MidiPigeonRoutes.SOUNDFONT) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
                 )
             }
         }

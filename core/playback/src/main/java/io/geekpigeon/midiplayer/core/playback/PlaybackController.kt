@@ -251,6 +251,33 @@ class PlaybackController @Inject constructor(
         explicitSoundFontPath = path
     }
 
+    /**
+     * 音色库热生效：已有曲目加载时，按 [setSoundFontPath] 后的解析结果立即换音色——
+     * 重新装载音色库、prepare 当前事件流、恢复混音台与播放进度/状态；
+     * 无已加载歌曲、装载中或解析路径未变化时为 no-op。
+     */
+    fun reloadSoundFont() {
+        if (currentFile == null || _state.value.status == PlaybackStatus.LOADING) return
+        val wasPlaying = _state.value.status == PlaybackStatus.PLAYING
+        val position = _state.value.positionMs
+        scope.launch {
+            val sfPath = resolveSoundFontPath() ?: return@launch
+            if (sfPath == loadedSoundFontPath) return@launch
+            engine.unloadSoundfont()
+            engine.loadSoundfont(sfPath).onFailure { e ->
+                _state.update {
+                    it.copy(status = PlaybackStatus.ERROR, error = e.message ?: e.toString())
+                }
+                return@launch
+            }
+            loadedSoundFontPath = sfPath
+            engine.prepare(_currentEvents.value)
+            reapplyMixer()
+            seekTo(position)
+            if (wasPlaying) engine.play()
+        }
+    }
+
     // ---- internals ----
 
     private suspend fun loadInternal(uri: String, autoPlay: Boolean) {

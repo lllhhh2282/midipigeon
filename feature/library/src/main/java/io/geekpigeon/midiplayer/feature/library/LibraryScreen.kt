@@ -73,8 +73,12 @@ fun LibraryScreen(
     val context = LocalContext.current
     val repository = remember { LibraryRepository.create(context.applicationContext) }
     val saf = remember { SafTreePermission(context.applicationContext) }
-    val viewModel: LibraryViewModel = viewModel(key = "library") { LibraryViewModel(repository, saf) }
+    val uiPrefs = remember { UiPrefs(context.applicationContext) }
+    val viewModel: LibraryViewModel = viewModel(key = "library") {
+        LibraryViewModel(repository, saf, uiPrefs)
+    }
     val state by viewModel.uiState.collectAsState()
+    val showFilename by viewModel.showFilename.collectAsState()
 
     val treePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -92,6 +96,8 @@ fun LibraryScreen(
         },
         onSongDetailClick = { song -> onSongDetail(song.uri) },
         onToggleFavorite = viewModel::toggleFavorite,
+        showFilename = showFilename,
+        onToggleFilenameClick = viewModel::toggleFilenameDisplay,
     )
 }
 
@@ -106,6 +112,8 @@ internal fun LibraryScreenContent(
     onSongClick: (Song) -> Unit,
     onSongDetailClick: (Song) -> Unit,
     onToggleFavorite: (Song) -> Unit,
+    showFilename: Boolean = false,
+    onToggleFilenameClick: () -> Unit = {},
 ) {
     val tabs = listOf(
         LibraryTab(R.string.library_tab_all, Icons.Filled.MusicNote),
@@ -199,6 +207,11 @@ internal fun LibraryScreenContent(
                         )
                     },
                 )
+                FilterChip(
+                    selected = showFilename,
+                    onClick = onToggleFilenameClick,
+                    label = { Text(stringResource(R.string.library_chip_filename)) },
+                )
             }
 
             if (state.isScanning) {
@@ -229,6 +242,7 @@ internal fun LibraryScreenContent(
                     onSongClick = onSongClick,
                     onSongDetailClick = onSongDetailClick,
                     onToggleFavorite = onToggleFavorite,
+                    showFilename = showFilename,
                 )
 
                 showRecent -> SongList(
@@ -237,6 +251,7 @@ internal fun LibraryScreenContent(
                     onSongClick = onSongClick,
                     onSongDetailClick = onSongDetailClick,
                     onToggleFavorite = onToggleFavorite,
+                    showFilename = showFilename,
                 )
 
                 selectedTab == 0 -> SongList(
@@ -245,6 +260,7 @@ internal fun LibraryScreenContent(
                     onSongClick = onSongClick,
                     onSongDetailClick = onSongDetailClick,
                     onToggleFavorite = onToggleFavorite,
+                    showFilename = showFilename,
                 )
 
                 else -> GroupList(
@@ -261,6 +277,7 @@ internal fun LibraryScreenContent(
                     onSongClick = onSongClick,
                     onSongDetailClick = onSongDetailClick,
                     onToggleFavorite = onToggleFavorite,
+                    showFilename = showFilename,
                 )
             }
         }
@@ -299,6 +316,7 @@ private fun SongList(
     onSongClick: (Song) -> Unit,
     onSongDetailClick: (Song) -> Unit,
     onToggleFavorite: (Song) -> Unit,
+    showFilename: Boolean,
 ) {
     if (songs.isEmpty()) {
         Column(
@@ -323,6 +341,7 @@ private fun SongList(
                 onClick = { onSongClick(song) },
                 onDetailClick = { onSongDetailClick(song) },
                 onToggleFavorite = onToggleFavorite,
+                headlineText = if (showFilename) songFilename(song) else song.title,
             )
             HorizontalDivider()
         }
@@ -342,6 +361,7 @@ private fun GroupList(
     onSongClick: (Song) -> Unit,
     onSongDetailClick: (Song) -> Unit,
     onToggleFavorite: (Song) -> Unit,
+    showFilename: Boolean,
 ) {
     if (groups.isEmpty()) {
         Column(
@@ -396,6 +416,7 @@ private fun GroupList(
                         onClick = { onSongClick(song) },
                         onDetailClick = { onSongDetailClick(song) },
                         onToggleFavorite = onToggleFavorite,
+                        headlineText = if (showFilename) songFilename(song) else song.title,
                     )
                 }
             }

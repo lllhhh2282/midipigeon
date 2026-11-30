@@ -124,7 +124,7 @@ void Engine::ensureSynth(double sampleRate) {
     for (int b = 0; b < kEqBands; ++b) updateEqBand(b);
     settings_ = new_fluid_settings();
     fluid_settings_setnum(settings_, "synth.sample-rate", sampleRate);
-    fluid_settings_setnum(settings_, "synth.gain", 0.8);
+    fluid_settings_setnum(settings_, "synth.gain", 1.2);
     synth_ = new_fluid_synth(settings_);
     if (synth_ == nullptr) {
         LOGE("new_fluid_synth failed");
@@ -223,6 +223,7 @@ void Engine::submitEvents(std::vector<EngineEvent> events) {
         fluid_synth_all_notes_off(synth_, -1);
         fluid_synth_all_sounds_off(synth_, -1);
     }
+    std::memset(keyOn_, 0, sizeof(keyOn_));
 }
 
 void Engine::submitLive(std::vector<EngineEvent> events) {
@@ -239,10 +240,23 @@ void Engine::submitLive(std::vector<EngineEvent> events) {
 void Engine::dispatchEvent(const EngineEvent& ev) {
     switch (ev.type) {
         case T_NOTE_ON:
+            if (ev.p2 == 0) {  // defensive: velocity-0 noteon means noteoff
+                fluid_synth_noteoff(synth_, ev.channel, ev.p1);
+                keyOn_[ev.channel][ev.p1] = false;
+                break;
+            }
+            if (keyOn_[ev.channel][ev.p1]) {
+                // Same-pitch re-noteon while the key is still sounding (hold
+                // pedal, overlapped ties): FluidSynth would layer another
+                // voice on top, stacking volume without bound.
+                fluid_synth_noteoff(synth_, ev.channel, ev.p1);
+            }
             fluid_synth_noteon(synth_, ev.channel, ev.p1, ev.p2);
+            keyOn_[ev.channel][ev.p1] = true;
             break;
         case T_NOTE_OFF:
             fluid_synth_noteoff(synth_, ev.channel, ev.p1);
+            keyOn_[ev.channel][ev.p1] = false;
             break;
         case T_POLY_AFTERTOUCH:
             fluid_synth_key_pressure(synth_, ev.channel, ev.p1, ev.p2);
@@ -385,6 +399,7 @@ void Engine::seekMs(int64_t ms) {
         fluid_synth_all_notes_off(synth_, -1);
         fluid_synth_all_sounds_off(synth_, -1);
     }
+    std::memset(keyOn_, 0, sizeof(keyOn_));
     songPosMs_ = std::max<int64_t>(0, ms);
     nextEvent_ = static_cast<size_t>(std::lower_bound(
                                          events_.begin(), events_.end(), songPosMs_,
@@ -403,6 +418,7 @@ void Engine::allNotesOff() {
         fluid_synth_all_notes_off(synth_, -1);
         fluid_synth_all_sounds_off(synth_, -1);
     }
+    std::memset(keyOn_, 0, sizeof(keyOn_));
 }
 
 void Engine::cc(int channel, int ctl, int val) {
@@ -625,6 +641,7 @@ int Engine::renderOffline(const char* outPath, int format) {
 
     fluid_synth_all_notes_off(synth_, -1);
     fluid_synth_all_sounds_off(synth_, -1);
+    std::memset(keyOn_, 0, sizeof(keyOn_));
     songPosMs_ = 0.0;
     nextEvent_ = 0;
 

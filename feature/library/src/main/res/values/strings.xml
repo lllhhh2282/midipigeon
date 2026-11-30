@@ -8,6 +8,7 @@
     <string name="library_tab_folders">文件夹</string>
     <string name="library_chip_favorites">收藏（%1$d）</string>
     <string name="library_chip_recent">最近播放（%1$d）</string>
+    <string name="library_chip_filename">文件名</string>
     <string name="library_sync">同步</string>
     <string name="library_grant">选择音乐文件夹</string>
     <string name="library_grant_title">还没有授权音乐文件夹</string>

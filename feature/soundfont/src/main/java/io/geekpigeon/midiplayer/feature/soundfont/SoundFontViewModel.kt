@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import io.geekpigeon.midiplayer.core.playback.PlaybackController
 import java.io.File
 import java.io.IOException
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,7 +50,7 @@ data class SoundFontEvent(@StringRes val textRes: Int, val args: List<Any> = emp
  * - 列表 = `files/soundfonts/` 扫描 + `assets/soundfonts/` 内置（同名去重：
  *   已惰性复制落地的内置库按本地文件展示，删除后内置项复现）。
  * - 激活：内置项先落地复制再取绝对路径，`PlaybackController.setSoundFontPath(path)`
- *   并记录到 [SoundFontSelection]（内存，T6.3 持久化）。
+ *   + `reloadSoundFont()`（热生效）并记录到 [SoundFontSelection]（内存，T6.3 持久化）。
  * - 删除仅对 files 项；若删的是当前激活库，清选择并 `setSoundFontPath(null)`
  *   恢复控制器默认解析顺序。
  * - 当前生效库回显：显式记录优先；无记录时按控制器解析顺序推断
@@ -107,6 +108,7 @@ class SoundFontViewModel(
                 return@launch
             }
             controller.setSoundFontPath(path)
+            controller.reloadSoundFont()
             SoundFontSelection.record(item.name, path)
             _events.tryEmit(SoundFontEvent(R.string.soundfont_activated, listOf(item.name)))
             refresh()
@@ -138,23 +140,26 @@ class SoundFontViewModel(
         data class Fail(val reason: String) : ImportResult
     }
 
+    /** 排序/去重统一键：文件名小写（Locale.getDefault），列表固定字典序。 */
+    private fun sortKey(name: String): String = name.lowercase(Locale.getDefault())
+
     private fun scan(): List<SoundFontItem> {
         val dir = File(appContext.filesDir, SOUNDFONTS_DIR).apply { mkdirs() }
         val files = dir.listFiles { f: File -> f.isFile && f.extension.lowercase() in SOUNDFONT_EXTS }
-            ?.sortedBy { it.name.lowercase() }
             .orEmpty()
-        val fileNames = files.map { it.name.lowercase() }.toSet()
+        val fileNames = files.map { sortKey(it.name) }.toSet()
         // 已被复制进 files 的内置库按本地文件展示（可删）；原始 assets 项被遮蔽
         val assetNames = appContext.assets.list(SOUNDFONTS_DIR).orEmpty()
             .filter { it.substringAfterLast('.').lowercase() in SOUNDFONT_EXTS }
-            .filter { it.lowercase() !in fileNames }
-            .sortedBy { it.lowercase() }
+            .filter { sortKey(it) !in fileNames }
 
-        val items = files.map { f ->
+        // files + assets 合并后按文件名小写字典序全局排序：激活/惰性复制
+        // 不改变行的位置（行 key = 文件名，见 SoundFontScreen），只按序插入新行。
+        val items = (files.map { f ->
             SoundFontItem(f.name, f.length(), f.extension.lowercase(), SoundFontSource.FILES, f.absolutePath)
         } + assetNames.map { name ->
             SoundFontItem(name, assetSize(name), name.substringAfterLast('.').lowercase(), SoundFontSource.ASSETS, null)
-        }
+        }).sortedBy { sortKey(it.name) }
 
         // 激活记录指向的文件已不存在（被删/外部清理）→ 清记录并恢复默认解析
         val recorded = SoundFontSelection.currentPath

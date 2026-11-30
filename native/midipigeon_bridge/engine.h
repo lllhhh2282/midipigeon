@@ -144,6 +144,12 @@ private:
 
     PcmRing ring_{32768};
 
+    // Per-key "currently sounding" flags (maintained under m_). FluidSynth
+    // layers repeated noteons of the same key, so overlapping same-pitch notes
+    // (e.g. sustained by the hold pedal) would stack voices indefinitely and
+    // grow louder; we force noteoff before a re-noteon of an already-on key.
+    bool keyOn_[16][128] = {};
+
     // Per-channel mixer state (mirrors what we last sent to the synth so that
     // mute / program-override survive synth recreation).
     int vol_[16];

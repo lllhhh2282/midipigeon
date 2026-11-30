@@ -157,7 +157,9 @@ internal fun SoundFontScreenContent(
             }
 
             LazyColumn {
-                items(state.items, key = { "${it.source}:${it.name}" }) { item ->
+                // key 用文件名（列表内唯一：assets 被同名 files 遮蔽）——
+                // 激活内置库落地后 source 翻转，行身份不变、位置不跳动。
+                items(state.items, key = { it.name }) { item ->
                     SoundFontRow(
                         item = item,
                         active = item.name == state.activeName,
