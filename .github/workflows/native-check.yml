@@ -36,10 +36,11 @@ jobs:
 
       # build_all.sh is host-portable (Windows Git Bash + Linux, see
       # native/BUILD_LOG.md); this job is the Linux-side regression gate.
+      # ANDROID_HOME comes from the runner image — do NOT inject it via the
+      # `env:` context, which only sees workflow-defined vars (resolves empty
+      # and defeats build_all.sh's ${ANDROID_HOME:?} guard).
       - name: Cross-compile all ABIs
         run: bash native/build_all.sh
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
 
       - name: 16KB LOAD alignment check (contract E)
         run: python3 scripts/check-16k.py
