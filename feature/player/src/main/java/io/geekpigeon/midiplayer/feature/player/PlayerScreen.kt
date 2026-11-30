@@ -8,7 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +36,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -241,49 +241,46 @@ internal fun PlayerScreenContent(
             )
         }
 
-        // Transport controls (+ 导出入口在右下角)。
+        // Transport controls：一行均分——队列在左端、导出在右端，以播放键为
+        // 中心对称（用户反馈：按钮组整体右移、不对称）。
         var showQueueDialog by remember { mutableStateOf(false) }
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.align(Alignment.Center),
-                verticalAlignment = Alignment.CenterVertically,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { showQueueDialog = true }) {
+                Icon(
+                    Icons.AutoMirrored.Filled.QueueMusic,
+                    contentDescription = stringResource(R.string.player_queue),
+                )
+            }
+            IconButton(onClick = onPrevious) {
+                Icon(
+                    Icons.Filled.SkipPrevious,
+                    contentDescription = stringResource(R.string.player_previous),
+                )
+            }
+            FilledIconButton(
+                onClick = onPlayPause,
+                modifier = Modifier.size(64.dp),
             ) {
-                IconButton(onClick = { showQueueDialog = true }) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.QueueMusic,
-                        contentDescription = stringResource(R.string.player_queue),
-                    )
-                }
-                IconButton(onClick = onPrevious) {
-                    Icon(
-                        Icons.Filled.SkipPrevious,
-                        contentDescription = stringResource(R.string.player_previous),
-                    )
-                }
-                FilledIconButton(
-                    onClick = onPlayPause,
-                    modifier = Modifier
-                        .padding(horizontal = 24.dp)
-                        .size(64.dp),
-                ) {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = stringResource(
-                            if (state.isPlaying) R.string.player_pause else R.string.player_play,
-                        ),
-                    )
-                }
-                IconButton(onClick = onNext) {
-                    Icon(
-                        Icons.Filled.SkipNext,
-                        contentDescription = stringResource(R.string.player_next),
-                    )
-                }
+                Icon(
+                    imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = stringResource(
+                        if (state.isPlaying) R.string.player_pause else R.string.player_play,
+                    ),
+                )
+            }
+            IconButton(onClick = onNext) {
+                Icon(
+                    Icons.Filled.SkipNext,
+                    contentDescription = stringResource(R.string.player_next),
+                )
             }
             IconButton(
                 onClick = { showExportDialog = true },
                 enabled = playback.currentSongUri != null,
-                modifier = Modifier.align(Alignment.CenterEnd),
             ) {
                 Icon(
                     Icons.Filled.FileDownload,
@@ -473,13 +470,14 @@ private fun VolumeTempoTransposeSection(
                 modifier = Modifier.width(44.dp),
             )
         }
+        // 速度 | 移调 同排，中间竖分割线（用户反馈：两行太散，挤一排）。
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = stringResource(R.string.player_tempo),
                 style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.width(44.dp),
             )
             IconButton(
                 onClick = {
@@ -488,6 +486,7 @@ private fun VolumeTempoTransposeSection(
                     )
                 },
                 enabled = tempoScale > TEMPO_SCALE_RANGE.start,
+                modifier = Modifier.size(40.dp),
             ) {
                 Icon(
                     Icons.Filled.Remove,
@@ -498,7 +497,7 @@ private fun VolumeTempoTransposeSection(
                 text = String.format(Locale.US, "%.2fx", tempoScale),
                 style = MaterialTheme.typography.labelMedium,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.width(64.dp),
+                modifier = Modifier.weight(1f),
             )
             IconButton(
                 onClick = {
@@ -507,24 +506,26 @@ private fun VolumeTempoTransposeSection(
                     )
                 },
                 enabled = tempoScale < TEMPO_SCALE_RANGE.endInclusive,
+                modifier = Modifier.size(40.dp),
             ) {
                 Icon(
                     Icons.Filled.Add,
                     contentDescription = stringResource(R.string.player_transpose_up),
                 )
             }
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+            VerticalDivider(
+                modifier = Modifier
+                    .padding(horizontal = 8.dp)
+                    .height(28.dp),
+            )
             Text(
                 text = stringResource(R.string.player_transpose),
                 style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.width(44.dp),
             )
             IconButton(
                 onClick = { onTransposeChange((transpose - 1).coerceAtLeast(MIN_TRANSPOSE)) },
                 enabled = transpose > MIN_TRANSPOSE,
+                modifier = Modifier.size(40.dp),
             ) {
                 Icon(
                     Icons.Filled.Remove,
@@ -535,11 +536,12 @@ private fun VolumeTempoTransposeSection(
                 text = stringResource(R.string.player_transpose_value, transpose),
                 style = MaterialTheme.typography.labelMedium,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.width(64.dp),
+                modifier = Modifier.weight(1f),
             )
             IconButton(
                 onClick = { onTransposeChange((transpose + 1).coerceAtMost(MAX_TRANSPOSE)) },
                 enabled = transpose < MAX_TRANSPOSE,
+                modifier = Modifier.size(40.dp),
             ) {
                 Icon(
                     Icons.Filled.Add,
