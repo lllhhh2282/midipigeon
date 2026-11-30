@@ -35,7 +35,7 @@ jobs:
       # tools/ path self-heals only there. If the Linux path regresses,
       # fix setup_tools() first (see native/BUILD_LOG.md).
       - name: Cross-compile all ABIs
-        run: ./native/build_all.sh
+        run: bash native/build_all.sh
         env:
           ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
 
