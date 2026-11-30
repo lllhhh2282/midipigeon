@@ -85,6 +85,9 @@ class Engine : public oboe::AudioStreamDataCallback, public oboe::AudioStreamErr
 public:
     static Engine& instance();
 
+    static constexpr int kEqBands = 10;
+    static const double kEqFreqs[kEqBands];
+
     // Contract C entry points (plain C linkage wrappers live in jni_bridge.cpp).
     bool init();          // idempotent; creates synth, does not require an audio device
     void shutdown();
@@ -105,11 +108,11 @@ public:
     int64_t positionMs();
     int renderOffline(const char* outPath, int format);  // 0 = WAV, 1 = OGG; 0 = OK
     /**
-     * Snapshot-isolated offline render (user-reported: export must not hijack
-     * the live transport): under one m_ hold, saves the live event stream /
-     * position / per-channel state, renders [events] from 0, restores
-     * everything and resumes the stream if it was playing. Live playback
-     * continues where it left off (no return to 0:00, no state churn).
+     * Concurrent offline render on a private synth (user-reported: export must
+     * not interrupt playback): creates a second FluidSynth instance with the
+     * same soundfont / channel state / EQ / master gain, renders [events] from
+     * 0 into the file, then destroys it. The live synth and stream are never
+     * touched — music keeps playing for the whole export.
      */
     int renderOfflineIsolated(std::vector<EngineEvent> events, const char* outPath, int format);
 
@@ -131,10 +134,9 @@ private:
     void ensureSynth(double sampleRate);
     void dispatchEvent(const EngineEvent& ev);
     void dispatchUntil(double endMs);
-    void renderInto(float* interleaved, int frames);  // synth -> EQ -> out
+    void renderInto(float* interleaved, int frames);  // synth -> EQ -> out (live chain)
     void applyEq(float* interleaved, int frames);
     void reapplyChannelState();  // after synth recreation (rate change / reload)
-    int renderOfflineLocked(const char* outPath, int format);  // body; m_ held by caller
 
     std::mutex m_;
     fluid_settings_t* settings_ = nullptr;
@@ -183,8 +185,8 @@ private:
     double chorusLevel_ = 2.0;
 
     // 10-band EQ (contract C: CTL_EQ_BASE + band), dB gains, applied on PCM path.
-    static constexpr int kEqBands = 10;
-    static const double kEqFreqs[kEqBands];
+
+
     // Scratch capacity preallocated outside the audio callback (covers any
     // realistic Oboe burst; renderInto keeps a grow fallback for safety).
     static constexpr int kScratchFrames = 16384;

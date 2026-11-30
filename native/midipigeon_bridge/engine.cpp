@@ -18,6 +18,8 @@ namespace mp {
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;
+constexpr float kSynthGain = 1.2f;   // must match across live/export synths
+constexpr int kOfflineBlock = 128;   // ~3 ms dispatch granularity for exports
 }
 
 const double Engine::kEqFreqs[kEqBands] = {32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000};
@@ -124,7 +126,7 @@ void Engine::ensureSynth(double sampleRate) {
     for (int b = 0; b < kEqBands; ++b) updateEqBand(b);
     settings_ = new_fluid_settings();
     fluid_settings_setnum(settings_, "synth.sample-rate", sampleRate);
-    fluid_settings_setnum(settings_, "synth.gain", 1.2);
+    fluid_settings_setnum(settings_, "synth.gain", kSynthGain);
     synth_ = new_fluid_synth(settings_);
     if (synth_ == nullptr) {
         LOGE("new_fluid_synth failed");
@@ -239,54 +241,60 @@ void Engine::submitLive(std::vector<EngineEvent> events) {
 }
 
 void Engine::dispatchEvent(const EngineEvent& ev) {
+    fluid_synth_t* synth = synth_;
+    bool (*keyOn)[128] = keyOn_;
+    bool* pedal = pedal_;
     switch (ev.type) {
         case T_NOTE_ON:
             if (ev.p2 == 0) {  // defensive: velocity-0 noteon means noteoff
-                fluid_synth_noteoff(synth_, ev.channel, ev.p1);
-                keyOn_[ev.channel][ev.p1] = false;
+                fluid_synth_noteoff(synth, ev.channel, ev.p1);
+                keyOn[ev.channel][ev.p1] = false;
                 break;
             }
-            if (keyOn_[ev.channel][ev.p1]) {
+            if (keyOn[ev.channel][ev.p1]) {
                 // Same-pitch re-noteon while the key is still sounding (hold
                 // pedal, overlapped ties): FluidSynth would layer another
                 // voice on top, stacking volume without bound. Worse, under
                 // the hold pedal a plain noteoff is DEFERRED — so when the
                 // pedal is down we hard-kill the channel's voices instead
                 // (user-reported: one note stacking forever on God Knows).
-                if (pedal_[ev.channel]) {
-                    fluid_synth_all_sounds_off(synth_, ev.channel);
-                    std::memset(keyOn_[ev.channel], 0, sizeof(keyOn_[ev.channel]));
+                if (pedal[ev.channel]) {
+                    fluid_synth_all_sounds_off(synth, ev.channel);
+                    std::memset(keyOn[ev.channel], 0, sizeof(keyOn[ev.channel]));
                 } else {
-                    fluid_synth_noteoff(synth_, ev.channel, ev.p1);
+                    fluid_synth_noteoff(synth, ev.channel, ev.p1);
                 }
             }
-            fluid_synth_noteon(synth_, ev.channel, ev.p1, ev.p2);
-            keyOn_[ev.channel][ev.p1] = true;
+            fluid_synth_noteon(synth, ev.channel, ev.p1, ev.p2);
+            keyOn[ev.channel][ev.p1] = true;
             break;
         case T_NOTE_OFF:
-            fluid_synth_noteoff(synth_, ev.channel, ev.p1);
-            keyOn_[ev.channel][ev.p1] = false;
+            fluid_synth_noteoff(synth, ev.channel, ev.p1);
+            keyOn[ev.channel][ev.p1] = false;
             break;
         case T_POLY_AFTERTOUCH:
-            fluid_synth_key_pressure(synth_, ev.channel, ev.p1, ev.p2);
+            fluid_synth_key_pressure(synth, ev.channel, ev.p1, ev.p2);
             break;
         case T_CC:
+            // vol_/pan_/pedal_/lastProgram_/programOverride_ are member state
+            // shared by every chain (they describe the live mixer); the
+            // export synth snapshots them at creation time.
             if (ev.p1 == 7) vol_[ev.channel] = ev.p2;
             if (ev.p1 == 10) pan_[ev.channel] = ev.p2;
-            if (ev.p1 == 64) pedal_[ev.channel] = ev.p2 >= 64;
-            fluid_synth_cc(synth_, ev.channel, ev.p1, ev.p2);
+            if (ev.p1 == 64) pedal[ev.channel] = ev.p2 >= 64;
+            fluid_synth_cc(synth, ev.channel, ev.p1, ev.p2);
             break;
         case T_PROGRAM_CHANGE:
             lastProgram_[ev.channel] = ev.p1;
             fluid_synth_program_change(
-                synth_, ev.channel,
+                synth, ev.channel,
                 programOverride_[ev.channel] >= 0 ? programOverride_[ev.channel] : ev.p1);
             break;
         case T_CHANNEL_AFTERTOUCH:
-            fluid_synth_channel_pressure(synth_, ev.channel, ev.p1);
+            fluid_synth_channel_pressure(synth, ev.channel, ev.p1);
             break;
         case T_PITCH_BEND:
-            fluid_synth_pitch_bend(synth_, ev.channel, (ev.p2 << 7) | (ev.p1 & 0x7f));
+            fluid_synth_pitch_bend(synth, ev.channel, (ev.p2 << 7) | (ev.p1 & 0x7f));
             break;
         case T_SYSEX:
         default:
@@ -633,6 +641,140 @@ private:
     ogg_stream_state os_;
 };
 
+/**
+ * Self-contained offline render chain: a synth + per-key/pedal tracking + EQ +
+ * master gain + private scratch buffers. It never touches Engine member state
+ * (except reading the arrays handed to it), so exports can run on a private
+ * synth concurrently with the live stream.
+ */
+struct OfflineRenderer {
+    fluid_synth_t* synth;
+    const float* eqGainsDb;  // kEqBands dB values (borrowed)
+    float gain;
+    double rate;
+    Biquad eqL[Engine::kEqBands];
+    Biquad eqR[Engine::kEqBands];
+    bool keyOn[16][128] = {};
+    bool pedal[16] = {};
+    std::vector<float> scratchL;
+    std::vector<float> scratchR;
+
+    OfflineRenderer(fluid_synth_t* s, const float* gains, float g, double r)
+        : synth(s), eqGainsDb(gains), gain(g), rate(r) {
+        scratchL.resize(4096);
+        scratchR.resize(4096);
+        for (int b = 0; b < Engine::kEqBands; ++b) {
+            eqL[b].setPeaking(Engine::kEqFreqs[b], 1.0, gains[b], rate);
+            eqR[b].setPeaking(Engine::kEqFreqs[b], 1.0, gains[b], rate);
+        }
+    }
+
+    void dispatch(const EngineEvent& ev) {
+        switch (ev.type) {
+            case T_NOTE_ON:
+                if (ev.p2 == 0) {
+                    fluid_synth_noteoff(synth, ev.channel, ev.p1);
+                    keyOn[ev.channel][ev.p1] = false;
+                    break;
+                }
+                if (keyOn[ev.channel][ev.p1]) {
+                    // Same-pitch retrigger: under the hold pedal a plain
+                    // noteoff is deferred (voices would stack) — hard-kill
+                    // the channel instead.
+                    if (pedal[ev.channel]) {
+                        fluid_synth_all_sounds_off(synth, ev.channel);
+                        std::memset(keyOn[ev.channel], 0, sizeof(keyOn[ev.channel]));
+                    } else {
+                        fluid_synth_noteoff(synth, ev.channel, ev.p1);
+                    }
+                }
+                fluid_synth_noteon(synth, ev.channel, ev.p1, ev.p2);
+                keyOn[ev.channel][ev.p1] = true;
+                break;
+            case T_NOTE_OFF:
+                fluid_synth_noteoff(synth, ev.channel, ev.p1);
+                keyOn[ev.channel][ev.p1] = false;
+                break;
+            case T_POLY_AFTERTOUCH:
+                fluid_synth_key_pressure(synth, ev.channel, ev.p1, ev.p2);
+                break;
+            case T_CC:
+                if (ev.p1 == 64) pedal[ev.channel] = ev.p2 >= 64;
+                fluid_synth_cc(synth, ev.channel, ev.p1, ev.p2);
+                break;
+            case T_PROGRAM_CHANGE:
+                fluid_synth_program_change(synth, ev.channel, ev.p1);
+                break;
+            case T_CHANNEL_AFTERTOUCH:
+                fluid_synth_channel_pressure(synth, ev.channel, ev.p1);
+                break;
+            case T_PITCH_BEND:
+                fluid_synth_pitch_bend(synth, ev.channel, (ev.p2 << 7) | (ev.p1 & 0x7f));
+                break;
+            default:
+                break;  // SYSEX dropped (v1)
+        }
+    }
+
+    void renderBlock(float* interleaved, int frames) {
+        if (static_cast<int>(scratchL.size()) < frames) {
+            scratchL.resize(frames);
+            scratchR.resize(frames);
+        }
+        fluid_synth_write_float(synth, frames, scratchL.data(), 0, 1,
+                                scratchR.data(), 0, 1);
+        for (int i = 0; i < frames; ++i) {
+            interleaved[2 * i] = scratchL[i] * gain;
+            interleaved[2 * i + 1] = scratchR[i] * gain;
+        }
+        for (int b = 0; b < Engine::kEqBands; ++b) {
+            if (eqGainsDb[b] == 0.0f) continue;
+            for (int i = 0; i < frames; ++i) {
+                interleaved[2 * i] = eqL[b].process(interleaved[2 * i]);
+                interleaved[2 * i + 1] = eqR[b].process(interleaved[2 * i + 1]);
+            }
+        }
+    }
+};
+
+// Offline body shared by the legacy and the isolated entry points. Events
+// dispatch at kOfflineBlock-frame granularity (~3 ms): the old 4096-frame
+// blocks quantized note onsets to ~93 ms, which made exports sound choppy.
+int renderOfflineToFile(const std::vector<EngineEvent>& events, OfflineRenderer& r,
+                          double rate, double tempoScale, const char* outPath, int format) {
+    WavWriter wav(format == 0 ? outPath : nullptr);
+    OggWriter ogg(format == 1 ? outPath : nullptr, static_cast<long>(rate));
+    if (format == 0 && !wav.valid()) return -1;
+    if (format == 1 && !ogg.valid()) return -1;
+
+    std::vector<float> block(kOfflineBlock * 2);
+    fluid_synth_all_notes_off(r.synth, -1);
+    fluid_synth_all_sounds_off(r.synth, -1);
+
+    const double stepMs = kOfflineBlock * 1000.0 / rate * tempoScale;
+    double endMs = events.empty() ? 0.0 : events.back().absMs;
+    endMs += 2000.0 * tempoScale;  // reverb tail
+
+    size_t next = 0;
+    for (double pos = 0.0; pos <= endMs; pos += stepMs) {
+        while (next < events.size() && events[next].absMs <= pos) {
+            r.dispatch(events[next]);
+            ++next;
+        }
+        r.renderBlock(block.data(), kOfflineBlock);
+        if (format == 0) {
+            wav.writePcm(block.data(), kOfflineBlock);
+        } else {
+            ogg.writePcm(block.data(), kOfflineBlock);
+        }
+    }
+
+    if (format == 0) {
+        return wav.finalize(static_cast<uint32_t>(rate)) ? 0 : -1;
+    }
+    return ogg.finalize() ? 0 : -1;
+}
+
 }  // namespace
 
 int Engine::renderOffline(const char* outPath, int format) {
@@ -645,108 +787,87 @@ int Engine::renderOffline(const char* outPath, int format) {
         LOGE("renderOffline: engine not initialized");
         return -1;
     }
-    return renderOfflineLocked(outPath, format);
-}
-
-int Engine::renderOfflineIsolated(std::vector<EngineEvent> events,
-                                  const char* outPath, int format) {
-    std::lock_guard<std::mutex> lk(m_);
-    if (synth_ == nullptr) {
-        LOGE("renderOfflineIsolated: engine not initialized");
-        return -1;
-    }
-
-    // ---- snapshot live state ----
-    const bool wasPlaying = playing_.load();
-    if (wasPlaying) {
-        playing_ = false;
-        if (stream_ != nullptr) stream_->requestStop();
-    }
-    std::vector<EngineEvent> savedEvents = std::move(events_);
-    const size_t savedNext = nextEvent_;
-    const double savedPos = songPosMs_;
-    unsigned char savedVol[16], savedPan[16], savedMute[16], savedProg[16];
-    int savedOverride[16];
-    for (int ch = 0; ch < 16; ++ch) {
-        savedVol[ch] = vol_[ch];
-        savedPan[ch] = pan_[ch];
-        savedMute[ch] = mute_[ch];
-        savedProg[ch] = lastProgram_[ch];
-        savedOverride[ch] = programOverride_[ch];
-    }
-
-    // ---- render the export copy ----
-    events_ = std::move(events);
-    std::stable_sort(events_.begin(), events_.end(),
-                     [](const EngineEvent& a, const EngineEvent& b) { return a.absMs < b.absMs; });
-    nextEvent_ = 0;
-    songPosMs_ = 0.0;
-    const int rc = renderOfflineLocked(outPath, format);
-
-    // ---- restore live state ----
-    if (synth_ != nullptr) {
-        fluid_synth_all_notes_off(synth_, -1);
-        fluid_synth_all_sounds_off(synth_, -1);
-    }
-    std::memset(keyOn_, 0, sizeof(keyOn_));
-    std::memset(pedal_, 0, sizeof(pedal_));
-    events_ = std::move(savedEvents);
-    nextEvent_ = savedNext;
-    songPosMs_ = savedPos;
-    for (int ch = 0; ch < 16; ++ch) {
-        vol_[ch] = savedVol[ch];
-        pan_[ch] = savedPan[ch];
-        mute_[ch] = savedMute[ch];
-        lastProgram_[ch] = savedProg[ch];
-        programOverride_[ch] = savedOverride[ch];
-    }
-    if (synth_ != nullptr) reapplyChannelState();
-    if (wasPlaying && stream_ != nullptr) {
-        playing_ = true;
-        stream_->requestStart();
-    }
-    return rc;
-}
-
-int Engine::renderOfflineLocked(const char* outPath, int format) {
     if (!sfLoaded_) {
         LOGE("renderOffline: no soundfont loaded");
         return -1;
     }
+    OfflineRenderer r(synth_, eqGainDb_, masterGain_, synthRate_);
+    const int rc = renderOfflineToFile(events_, r, synthRate_, tempoScale_, outPath, format);
+    reapplyChannelState();  // CC drift from the offline dispatch pass
+    return rc;
+}
 
-    WavWriter wav(format == 0 ? outPath : nullptr);
-    OggWriter ogg(format == 1 ? outPath : nullptr, static_cast<long>(synthRate_));
-    if (format == 0 && !wav.valid()) return -1;
-    if (format == 1 && !ogg.valid()) return -1;
-
-    constexpr int kBlock = 4096;
-    std::vector<float> block(kBlock * 2);
-
-    fluid_synth_all_notes_off(synth_, -1);
-    fluid_synth_all_sounds_off(synth_, -1);
-    std::memset(keyOn_, 0, sizeof(keyOn_));
-    std::memset(pedal_, 0, sizeof(pedal_));
-    songPosMs_ = 0.0;
-    nextEvent_ = 0;
-
-    const double stepMs = kBlock * 1000.0 / synthRate_ * tempoScale_;
-    double endMs = events_.empty() ? 0.0 : events_.back().absMs;
-    endMs += 2000.0 * tempoScale_;  // reverb tail
-
-    for (double pos = 0.0; pos <= endMs; pos += stepMs) {
-        dispatchUntil(pos);
-        renderInto(block.data(), kBlock);
-        if (format == 0) {
-            wav.writePcm(block.data(), kBlock);
-        } else {
-            ogg.writePcm(block.data(), kBlock);
+int Engine::renderOfflineIsolated(std::vector<EngineEvent> events,
+                                  const char* outPath, int format) {
+    // Short-lock snapshot: soundfont path, sample rate, tempo, EQ gains,
+    // master gain, and channel state. The render itself runs WITHOUT m_ on a
+    // private synth — the live stream is never starved, so playback continues
+    // during the whole export.
+    std::string sfPath;
+    double rate, tempo;
+    float gains[kEqBands];
+    float master;
+    int vol[16], pan[16], mute[16], prog[16], ov[16];
+    double reverbRoom, reverbDamp, reverbLevel;
+    int chorusVoices;
+    double chorusLevel;
+    {
+        std::lock_guard<std::mutex> lk(m_);
+        if (synth_ == nullptr || sfPath_.empty()) {
+            LOGE("renderOfflineIsolated: engine/soundfont not ready");
+            return -1;
         }
+        sfPath = sfPath_;
+        rate = synthRate_;
+        tempo = tempoScale_;
+        master = masterGain_;
+        std::memcpy(gains, eqGainDb_, sizeof(gains));
+        for (int ch = 0; ch < 16; ++ch) {
+            vol[ch] = vol_[ch];
+            pan[ch] = pan_[ch];
+            mute[ch] = mute_[ch];
+            prog[ch] = lastProgram_[ch];
+            ov[ch] = programOverride_[ch];
+        }
+        reverbRoom = reverbRoom_;
+        reverbDamp = reverbDamp_;
+        reverbLevel = reverbLevel_;
+        chorusVoices = chorusVoices_;
+        chorusLevel = chorusLevel_;
     }
 
-    if (format == 0) {
-        return wav.finalize(static_cast<uint32_t>(synthRate_)) ? 0 : -1;
+    fluid_settings_t* es = new_fluid_settings();
+    fluid_settings_setnum(es, "synth.sample-rate", rate);
+    fluid_settings_setnum(es, "synth.gain", kSynthGain);
+    fluid_synth_t* esyn = new_fluid_synth(es);
+    if (esyn == nullptr) {
+        delete_fluid_settings(es);
+        LOGE("renderOfflineIsolated: export synth creation failed");
+        return -1;
     }
-    return ogg.finalize() ? 0 : -1;
+    int rc = -1;
+    if (fluid_synth_sfload(esyn, sfPath.c_str(), 1) == FLUID_FAILED) {
+        LOGE("renderOfflineIsolated: sfload failed: %s", sfPath.c_str());
+    } else {
+        for (int ch = 0; ch < 16; ++ch) {
+            fluid_synth_cc(esyn, ch, 7, mute[ch] ? 0 : vol[ch]);
+            fluid_synth_cc(esyn, ch, 10, pan[ch]);
+            fluid_synth_program_change(esyn, ch, ov[ch] >= 0 ? ov[ch] : prog[ch]);
+        }
+        fluid_synth_set_reverb_roomsize(esyn, reverbRoom);
+        fluid_synth_set_reverb_damp(esyn, reverbDamp);
+        fluid_synth_set_reverb_level(esyn, reverbLevel);
+        fluid_synth_set_chorus_nr(esyn, chorusVoices);
+        fluid_synth_set_chorus_level(esyn, chorusLevel);
+
+        std::stable_sort(events.begin(), events.end(),
+                         [](const EngineEvent& a, const EngineEvent& b) { return a.absMs < b.absMs; });
+        OfflineRenderer r(esyn, gains, master, rate);
+        rc = renderOfflineToFile(events, r, rate, tempo, outPath, format);
+    }
+    delete_fluid_synth(esyn);
+    delete_fluid_settings(es);
+    return rc;
 }
 
 }  // namespace mp

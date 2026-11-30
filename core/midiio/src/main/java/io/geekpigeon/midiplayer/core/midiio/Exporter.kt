@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.geekpigeon.midiplayer.core.midi.EventTransform
-import io.geekpigeon.midiplayer.core.model.PlaybackStatus
 import io.geekpigeon.midiplayer.core.playback.PlaybackController
 import io.geekpigeon.midiplayer.core.synth.RenderFormat
 import io.geekpigeon.midiplayer.core.synth.SynthEngine
@@ -77,16 +76,14 @@ class Exporter @Inject constructor(
             events
         }
 
-        val wasPlaying = st.status == PlaybackStatus.PLAYING
-        if (wasPlaying) controller.pause()
-
         val cacheFile = File(
             File(context.cacheDir, EXPORT_CACHE_DIR),
             ExportContract.suggestedName(uri, outFormat),
         )
         try {
             cacheFile.parentFile?.mkdirs()
-            // 隔离渲染：活跃状态快照→渲染→恢复；在播歌曲暂停期间无状态扰动。
+            // 并发导出：独立合成器实例渲染，活跃播放流完全不受影响——
+            // 导出期间音乐照常播放（用户反馈：导出时无法同时听歌）。
             engine.renderOfflineIsolated(exportEvents, cacheFile.absolutePath, outFormat).getOrThrow()
 
             withContext(Dispatchers.IO) {
@@ -96,8 +93,6 @@ class Exporter @Inject constructor(
             }
         } finally {
             runCatching { cacheFile.delete() }
-            // 恢复播放：引擎状态未被导出污染（隔离渲染保证），直接续播。
-            if (wasPlaying) controller.play()
         }
     }
 
