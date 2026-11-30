@@ -44,7 +44,12 @@ object MidiPigeonRoutes {
     const val SETTINGS = "settings"
     const val LIBRARY_DETAIL = "library/detail/{uri}"
 
-    fun libraryDetail(uri: String) = "library/detail/$uri"
+    /**
+     * The song URI contains '/' (content://tree/.../document/...) which would
+     * break single-segment route matching — percent-encode it. NavController
+     * URL-decodes path arguments, so the detail screen receives the raw URI.
+     */
+    fun libraryDetail(uri: String) = "library/detail/${android.net.Uri.encode(uri)}"
 }
 
 data class TopLevelDestination(

@@ -1,16 +1,18 @@
 package io.geekpigeon.midiplayer.feature.player
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Pause
@@ -33,6 +35,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,7 +106,6 @@ internal fun PlayerScreenContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -137,19 +142,22 @@ internal fun PlayerScreenContent(
         Row(
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // 两侧时间标签固定等宽：否则已播放时长位数变化会挤压进度条、
+            // 带动总时长标签一起跳（用户反馈）。
             Text(
                 text = formatTime(displayedPositionMs.toLong()),
                 style = MaterialTheme.typography.labelMedium,
+                textAlign = TextAlign.Start,
+                modifier = Modifier.width(44.dp),
             )
-            Slider(
-                value = displayedPositionMs,
-                onValueChange = { dragPositionMs = it },
-                onValueChangeFinished = {
-                    if (dragPositionMs >= 0f) onSeek(dragPositionMs.toLong())
+            SlimSeekBar(
+                positionMs = displayedPositionMs,
+                durationMs = durationMs,
+                onDragPreview = { dragPositionMs = it },
+                onSeek = { ms ->
+                    onSeek(ms)
                     dragPositionMs = -1f
                 },
-                enabled = durationMs > 0L,
-                valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = 12.dp),
@@ -157,6 +165,8 @@ internal fun PlayerScreenContent(
             Text(
                 text = formatTime(durationMs),
                 style = MaterialTheme.typography.labelMedium,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(44.dp),
             )
         }
 
@@ -200,6 +210,81 @@ internal fun PlayerScreenContent(
             transpose = playback.transpose,
             onTempoScaleChange = onTempoScaleChange,
             onTransposeChange = onTransposeChange,
+        )
+    }
+}
+
+/**
+ * 细进度条：3dp 圆角轨道 + 圆点把手，点按/拖动跳转（默认 Slider 的粗轨
+ * 大把手不适合音乐播放页的紧凑布局，用户反馈样式选错）。
+ */
+@Composable
+private fun SlimSeekBar(
+    positionMs: Float,
+    durationMs: Long,
+    onDragPreview: (Float) -> Unit,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var drag by remember { mutableFloatStateOf(-1f) }
+    val shown = (if (drag >= 0f) drag else positionMs)
+        .coerceIn(0f, durationMs.toFloat().coerceAtLeast(0f))
+    val fraction = if (durationMs > 0) shown / durationMs else 0f
+
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val playedColor = MaterialTheme.colorScheme.primary
+    val knobColor = MaterialTheme.colorScheme.primary
+
+    Canvas(
+        modifier = modifier
+            .height(24.dp)
+            .pointerInput(durationMs) {
+                fun xToMs(x: Float): Float =
+                    (x / size.width.toFloat() * durationMs).coerceIn(0f, durationMs.toFloat())
+                detectTapGestures { onSeek(xToMs(it.x).toLong()) }
+            }
+            .pointerInput(durationMs) {
+                fun xToMs(x: Float): Float =
+                    (x / size.width.toFloat() * durationMs).coerceIn(0f, durationMs.toFloat())
+                detectDragGestures(
+                    onDragStart = { drag = xToMs(it.x); onDragPreview(drag) },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        drag = xToMs(change.position.x)
+                        onDragPreview(drag)
+                    },
+                    onDragEnd = {
+                        if (drag >= 0f) {
+                            onSeek(drag.toLong())
+                            drag = -1f
+                        }
+                    },
+                    onDragCancel = { drag = -1f },
+                )
+            },
+    ) {
+        val cy = size.height / 2f
+        val trackH = 3.dp.toPx()
+        val w = size.width
+        val playedW = w * fraction
+        val r = trackH
+        drawRoundRect(
+            color = trackColor,
+            topLeft = Offset(0f, cy - trackH / 2),
+            size = Size(w, trackH),
+            cornerRadius = CornerRadius(r, r),
+        )
+        drawRoundRect(
+            color = playedColor,
+            topLeft = Offset(0f, cy - trackH / 2),
+            size = Size(playedW, trackH),
+            cornerRadius = CornerRadius(r, r),
+        )
+        val knobR = 5.dp.toPx()
+        drawCircle(
+            color = knobColor,
+            radius = knobR,
+            center = Offset(playedW.coerceIn(knobR, w - knobR), cy),
         )
     }
 }
