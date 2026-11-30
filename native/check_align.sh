@@ -1,5 +1,5 @@
-# Copyright (C) 2026 GeekPigeon
 #!/usr/bin/env bash
+# Copyright (C) 2026 GeekPigeon
 # 16KB LOAD-segment alignment check for every produced .so (plan §3.2 / contract E):
 #   readelf -lW <lib>.so | grep LOAD | awk '{print $NF}'  must be 0x4000 for all.
 # Usage: check_align.sh [dir ...]   (defaults to native/dist and app/src/main/jniLibs)
@@ -13,6 +13,8 @@ if [ -z "$READELF" ]; then
     NDK="${ANDROID_HOME:+$ANDROID_HOME/ndk/27.0.12077973}"
     if [ -n "$NDK" ] && [ -x "$NDK/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-readelf.exe" ]; then
         READELF="$NDK/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-readelf.exe"
+    elif [ -n "$NDK" ] && [ -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" ]; then
+        READELF="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
     elif command -v readelf >/dev/null 2>&1; then
         READELF="readelf"
     else

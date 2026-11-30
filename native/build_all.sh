@@ -1,5 +1,5 @@
-# Copyright (C) 2026 GeekPigeon
 #!/usr/bin/env bash
+# Copyright (C) 2026 GeekPigeon
 # MIDIPigeon native build pipeline (T0.2, W-native).
 #
 # Cross-compiles the full dependency chain for Android (3 ABIs) and produces
@@ -36,30 +36,55 @@ PREFIX_ROOT="$NATIVE_DIR/prefix"
 DIST_ROOT="$NATIVE_DIR/dist"
 JNILIBS="$ROOT/app/src/main/jniLibs"
 
+# Host portability: the pipeline runs on Windows Git Bash (development) and on
+# Linux (CI runners, WSL). HOST_EXE is the NDK tool suffix ('' on Linux), and
+# the cygpath/MSYS-only machinery is bypassed where absent.
+HOST_EXE=""
+if [ "$(uname -s)" = "Linux" ]; then
+    NDK_PREBUILT="linux-x86_64"
+else
+    HOST_EXE=".exe"
+    NDK_PREBUILT="windows-x86_64"
+fi
+
 ANDROID_HOME="${ANDROID_HOME:?ANDROID_HOME not set}"
 NDK="$ANDROID_HOME/ndk/27.0.12077973"
-NDKBIN="$NDK/toolchains/llvm/prebuilt/windows-x86_64/bin"
+NDKBIN="$NDK/toolchains/llvm/prebuilt/$NDK_PREBUILT/bin"
 SYSROOT="$NDKBIN/../sysroot"
-CMAKE="$ANDROID_HOME/cmake/3.22.1/bin/cmake.exe"
+CMAKE="$ANDROID_HOME/cmake/3.22.1/bin/cmake$HOST_EXE"
+[ -x "$CMAKE" ] || CMAKE="$(command -v cmake)"
 MESON="$(command -v meson)"
-NINJA="$ANDROID_HOME/cmake/3.22.1/bin/ninja.exe"
-PKG_CONFIG="$(command -v pkg-config).exe"
-[ -x "$PKG_CONFIG" ] || PKG_CONFIG="$(command -v pkg-config)"
-READELF="$NDKBIN/llvm-readelf.exe"
+NINJA="$ANDROID_HOME/cmake/3.22.1/bin/ninja$HOST_EXE"
+[ -x "$NINJA" ] || NINJA="$(command -v ninja)"
+PKG_CONFIG="$(command -v pkg-config)"
+[ -x "$PKG_CONFIG" ] || PKG_CONFIG="$(command -v pkg-config)$HOST_EXE"
+READELF="$NDKBIN/llvm-readelf$HOST_EXE"
 API=28
 
-# Host C compiler for fluidsynth's gentables (build-machine tool). Any MinGW
-# gcc works; MSYS2's ucrt64 toolchain is the expected source.
+# Host C compiler for fluidsynth's gentables (build-machine tool): any native
+# gcc/cc (MinGW on Windows, system gcc on Linux).
 HOST_CC=""
 UCRT64_POSIX=""
-for c in /c/msys64/ucrt64/bin/gcc.exe /c/msys64/mingw64/bin/gcc.exe; do
-    [ -x "$c" ] && { HOST_CC="$c"; UCRT64_POSIX=/c/msys64/ucrt64/bin; break; }
-done
+if [ -n "$HOST_EXE" ]; then
+    for c in /c/msys64/ucrt64/bin/gcc.exe /c/msys64/mingw64/bin/gcc.exe; do
+        [ -x "$c" ] && { HOST_CC="$c"; UCRT64_POSIX=/c/msys64/ucrt64/bin; break; }
+    done
+else
+    for c in cc gcc; do
+        command -v "$c" >/dev/null 2>&1 && { HOST_CC="$(command -v "$c")"; break; }
+    done
+fi
+[ -n "$HOST_CC" ] || { echo "no host C compiler found (gentables)" >&2; exit 1; }
 
 ABIS="${ABIS:-arm64-v8a armeabi-v7a x86_64}"
 
-m() { cygpath -m "$1"; }  # mixed Windows path for cmake/meson
-NDKBIN_POSIX="$(cygpath -u "$NDKBIN")"
+if command -v cygpath >/dev/null 2>&1; then
+    m() { cygpath -m "$1"; }  # mixed Windows path for cmake/meson
+    NDKBIN_POSIX="$(cygpath -u "$NDKBIN")"
+else
+    m() { printf '%s' "$1"; }
+    NDKBIN_POSIX="$NDKBIN"
+fi
 
 # Per-ABI triples.
 triple() {  # $1 = abi
@@ -263,23 +288,28 @@ patch_sndfile() {
 setup_abi_env() {  # $1 = abi ; must be called in a subshell
     local abi="$1" triple
     triple="$(triple "$abi")"
-    # POSIX-style paths for the vendored cygwin sh (only understands /c/...);
-    # Git Bash converts them to Windows form for native children (cmake/meson).
     # (UCRT64_POSIX is global; only step_fluidsynth prepends it to PATH so the
     # host gcc's cc1 resolves ucrt64's own runtime DLLs, not the NDK's.)
-    # MinGW tools (host gcc/cc1) require a Windows-style TEMP.
+    # MinGW tools (host gcc/cc1) require a Windows-style TEMP; Linux uses the
+    # plain path.
     local TEMP_W
-    TEMP_W="$(cygpath -w "$BUILD_ROOT/tmp" 2>/dev/null || echo 'C:/Windows/Temp')"
+    if command -v cygpath >/dev/null 2>&1; then
+        TEMP_W="$(cygpath -w "$BUILD_ROOT/tmp" 2>/dev/null || echo 'C:/Windows/Temp')"
+    else
+        TEMP_W="$BUILD_ROOT/tmp"
+    fi
     mkdir -p "$BUILD_ROOT/tmp"
-    # GNU make for the autotools steps: vendored MSYS make (native/tools/
-    # msys-make, extracted from MSYS2's make package + minimal cygwin root so
-    # it understands /d/... paths). MinGW make cannot stat MSYS paths, and the
-    # host Git Bash ships no make at all.
-    local MAKEDIR="$NATIVE_DIR/tools/msys-make/usr/bin"
-    if [ -x "$MAKEDIR/make.exe" ]; then
-        export MAKE="$MAKEDIR/make.exe"
-    elif [ -x "/c/msys64/ucrt64/bin/mingw32-make.exe" ]; then
-        export MAKE="/c/msys64/ucrt64/bin/mingw32-make.exe"
+    # GNU make for the autotools steps. Windows: vendored MSYS make (Git Bash
+    # ships none; MinGW make cannot stat MSYS paths). Linux: system make.
+    if [ -n "$HOST_EXE" ]; then
+        local MAKEDIR="$NATIVE_DIR/tools/msys-make/usr/bin"
+        if [ -x "$MAKEDIR/make.exe" ]; then
+            export MAKE="$MAKEDIR/make.exe"
+        elif [ -x "/c/msys64/ucrt64/bin/mingw32-make.exe" ]; then
+            export MAKE="/c/msys64/ucrt64/bin/mingw32-make.exe"
+        else
+            export MAKE="$(command -v make)"
+        fi
     else
         export MAKE="$(command -v make)"
     fi
@@ -363,11 +393,11 @@ step_glib() {
     local d="$BUILD/glib"
     rm -rf "$d"
     local cross="$BUILD/android.cross"
-    sed -e "s|@CLANG@|$(m "$NDKBIN/clang.exe")|g" \
-        -e "s|@CLANGXX@|$(m "$NDKBIN/clang++.exe")|g" \
-        -e "s|@AR@|$(m "$NDKBIN/llvm-ar.exe")|g" \
-        -e "s|@RANLIB@|$(m "$NDKBIN/llvm-ranlib.exe")|g" \
-        -e "s|@STRIP@|$(m "$NDKBIN/llvm-strip.exe")|g" \
+    sed -e "s|@CLANG@|$(m "$NDKBIN/clang$HOST_EXE")|g" \
+        -e "s|@CLANGXX@|$(m "$NDKBIN/clang++$HOST_EXE")|g" \
+        -e "s|@AR@|$(m "$NDKBIN/llvm-ar$HOST_EXE")|g" \
+        -e "s|@RANLIB@|$(m "$NDKBIN/llvm-ranlib$HOST_EXE")|g" \
+        -e "s|@STRIP@|$(m "$NDKBIN/llvm-strip$HOST_EXE")|g" \
         -e "s|@PKGCONFIG@|$(m "$PKG_CONFIG")|g" \
         -e "s|@TRIPLE@|$(triple "$ABI")${API}|g" \
         -e "s|@SYSROOT@|$(m "$SYSROOT")|g" \
@@ -692,7 +722,9 @@ build_abi() {  # runs in a subshell
 
 main() {
     mkdir -p "$BUILD_ROOT"
-    setup_tools
+    if [ -n "$HOST_EXE" ]; then
+        setup_tools   # vendored MSYS make (Windows only; Linux uses /usr/bin/make)
+    fi
     ensure_sources
 
     local pids=() abi
