@@ -125,6 +125,8 @@ interface SynthEngine {
     fun setChorus(voices: Int, level: Float)
     fun setEq(bands: FloatArray)               // 10 段增益，dB 值（-12..+12）
     fun renderOffline(outPath: String, format: RenderFormat): Result<Unit>
+    /** 【P6 新增】快照隔离渲染：渲染给定事件流，调用前后活跃事件流/位置/通道状态一致（导出不打断播放）。 */
+    fun renderOfflineIsolated(events: List<MidiEvent>, outPath: String, format: RenderFormat): Result<Unit>
     val positionMs: StateFlow<Long>
     val pcmFeed: Flow<PcmBlock>
 }
@@ -153,6 +155,7 @@ void     mp_cc(int ch, int ctl, int val);        // mixer/FX 实时参数（扩�
 jint     mp_read_pcm(jfloat* out, jint maxFrames);           // 【新增】可视化环形缓冲读取，返回帧数
 jlong    mp_get_position_ms();                   // 【新增】已播放毫秒
 jint     mp_render_offline(const char* outPath, jint format); // 0=OK；format: 0=WAV 1=OGG
+jint     mp_render_offline_isolated(const int64_t* packed, int count, const char* outPath, jint format); // 【P6 新增】快照隔离离线渲染（渲染给定事件流，活跃状态快照/恢复）
 void     mp_shutdown();
 ```
 

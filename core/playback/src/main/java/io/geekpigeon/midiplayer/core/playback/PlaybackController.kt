@@ -258,11 +258,13 @@ class PlaybackController @Inject constructor(
      */
     fun reloadSoundFont() {
         if (currentFile == null || _state.value.status == PlaybackStatus.LOADING) return
-        val wasPlaying = _state.value.status == PlaybackStatus.PLAYING
         val position = _state.value.positionMs
         scope.launch {
             val sfPath = resolveSoundFontPath() ?: return@launch
             if (sfPath == loadedSoundFontPath) return@launch
+            // 先停输出流再换库：消除 prepare(rewind-0) 与 seek(原位置) 之间
+            // 音频回调从 0 重新派发的破绽窗口（用户反馈：切换音效后抽搐/复读）。
+            if (_state.value.status == PlaybackStatus.PLAYING) engine.pause()
             engine.unloadSoundfont()
             engine.loadSoundfont(sfPath).onFailure { e ->
                 _state.update {
@@ -274,7 +276,9 @@ class PlaybackController @Inject constructor(
             engine.prepare(_currentEvents.value)
             reapplyMixer()
             seekTo(position)
-            if (wasPlaying) engine.play()
+            // 末尾重新读取状态：换库期间用户可能点了暂停——用陈旧标志会
+            // 把刚暂停的歌重新播起来（用户反馈"暂停的时候还在播放"）。
+            if (_state.value.status == PlaybackStatus.PLAYING) engine.play()
         }
     }
 

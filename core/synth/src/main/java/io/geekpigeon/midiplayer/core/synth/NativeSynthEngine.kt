@@ -63,6 +63,13 @@ class NativeSynthEngine @Inject constructor(
     @Volatile private var transposeSemis: Int = 0
     @Volatile private var soundFontLoaded: Boolean = false
 
+    /**
+     * 重新提交事件流期间（submit 会把 native 位置归零再 seek 回来）对外
+     * 报告的位置覆盖值；≥0 时 positionMs 轮询不再读 native（避免 UI 看到
+     * 一帧 0 导致瀑布/进度抽搐。
+     */
+    @Volatile private var positionOverrideMs: Long = -1L
+
     private val channels = ConcurrentHashMap<Int, ChannelParams>()
 
     init {
@@ -70,7 +77,12 @@ class NativeSynthEngine @Inject constructor(
         scope.launch {
             while (isActive) {
                 delay(POSITION_POLL_MS)
-                val pos = runCatching { NativeEngine.mp_get_position_ms() }.getOrNull() ?: break
+                val override = positionOverrideMs
+                val pos = if (override >= 0) {
+                    override
+                } else {
+                    runCatching { NativeEngine.mp_get_position_ms() }.getOrNull() ?: break
+                }
                 _positionMs.value = pos
             }
         }
@@ -175,6 +187,17 @@ class NativeSynthEngine @Inject constructor(
         check(rc == 0) { "mp_render_offline returned $rc" }
     }
 
+    override fun renderOfflineIsolated(
+        events: List<MidiEvent>,
+        outPath: String,
+        format: RenderFormat,
+    ): Result<Unit> = runCatching {
+        val rc = NativeEngine.mp_render_offline_isolated(
+            EventPacker.pack(events), outPath, format.ordinal,
+        )
+        check(rc == 0) { "mp_render_offline_isolated returned $rc" }
+    }
+
     // ---- internals ----
 
     private data class ChannelParams(
@@ -205,8 +228,13 @@ class NativeSynthEngine @Inject constructor(
     private fun resubmitPreservingPosition() {
         if (preparedEvents.isEmpty()) return
         val pos = NativeEngine.mp_get_position_ms()
-        NativeEngine.mp_submit_events(EventPacker.pack(transformedEvents()))
-        NativeEngine.mp_seek_ms(pos)
+        positionOverrideMs = pos
+        try {
+            NativeEngine.mp_submit_events(EventPacker.pack(transformedEvents()))
+            NativeEngine.mp_seek_ms(pos)
+        } finally {
+            positionOverrideMs = -1L
+        }
     }
 
     private fun unitToByte(x: Float): Int = (x.coerceIn(0f, 1f) * 127f).roundToInt()

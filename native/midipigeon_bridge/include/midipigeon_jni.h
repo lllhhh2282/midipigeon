@@ -66,6 +66,9 @@ int64_t mp_get_position_ms(void);
 // Offline render of the submitted event stream. format: 0 = WAV, 1 = OGG.
 // Returns 0 on success.
 int mp_render_offline(const char* outPath, int format);
+// Snapshot-isolated offline render: renders the given packed event stream
+// without disturbing the live one; live playback resumes where it paused.
+int mp_render_offline_isolated(const int64_t* packed, int count, const char* outPath, int format);
 
 void mp_shutdown(void);
 

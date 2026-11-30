@@ -102,6 +102,14 @@ public:
     int readPcm(float* out, int maxFrames);  // returns frames read (<= maxFrames)
     int64_t positionMs();
     int renderOffline(const char* outPath, int format);  // 0 = WAV, 1 = OGG; 0 = OK
+    /**
+     * Snapshot-isolated offline render (user-reported: export must not hijack
+     * the live transport): under one m_ hold, saves the live event stream /
+     * position / per-channel state, renders [events] from 0, restores
+     * everything and resumes the stream if it was playing. Live playback
+     * continues where it left off (no return to 0:00, no state churn).
+     */
+    int renderOfflineIsolated(std::vector<EngineEvent> events, const char* outPath, int format);
 
     // oboe::AudioStreamDataCallback
     oboe::DataCallbackResult onAudioReady(oboe::AudioStream* stream, void* audioData,
@@ -124,6 +132,7 @@ private:
     void renderInto(float* interleaved, int frames);  // synth -> EQ -> out
     void applyEq(float* interleaved, int frames);
     void reapplyChannelState();  // after synth recreation (rate change / reload)
+    int renderOfflineLocked(const char* outPath, int format);  // body; m_ held by caller
 
     std::mutex m_;
     fluid_settings_t* settings_ = nullptr;

@@ -40,5 +40,8 @@ object NativeEngine {
 
     /** format: 0 = WAV, 1 = OGG; returns 0 on success. */
     external fun mp_render_offline(outPath: String, format: Int): Int
+
+    /** Snapshot-isolated offline render (does not disturb live playback). */
+    external fun mp_render_offline_isolated(packed: LongArray, outPath: String, format: Int): Int
     external fun mp_shutdown()
 }

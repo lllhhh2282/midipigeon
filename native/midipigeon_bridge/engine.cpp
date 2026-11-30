@@ -623,9 +623,73 @@ int Engine::renderOffline(const char* outPath, int format) {
         playing_ = false;
         if (stream_ != nullptr) stream_->requestStop();
     }
-    if (synth_ == nullptr && !init()) {
+    if (synth_ == nullptr) {
+        LOGE("renderOffline: engine not initialized");
         return -1;
     }
+    return renderOfflineLocked(outPath, format);
+}
+
+int Engine::renderOfflineIsolated(std::vector<EngineEvent> events,
+                                  const char* outPath, int format) {
+    std::lock_guard<std::mutex> lk(m_);
+    if (synth_ == nullptr) {
+        LOGE("renderOfflineIsolated: engine not initialized");
+        return -1;
+    }
+
+    // ---- snapshot live state ----
+    const bool wasPlaying = playing_.load();
+    if (wasPlaying) {
+        playing_ = false;
+        if (stream_ != nullptr) stream_->requestStop();
+    }
+    std::vector<EngineEvent> savedEvents = std::move(events_);
+    const size_t savedNext = nextEvent_;
+    const double savedPos = songPosMs_;
+    unsigned char savedVol[16], savedPan[16], savedMute[16], savedProg[16];
+    int savedOverride[16];
+    for (int ch = 0; ch < 16; ++ch) {
+        savedVol[ch] = vol_[ch];
+        savedPan[ch] = pan_[ch];
+        savedMute[ch] = mute_[ch];
+        savedProg[ch] = lastProgram_[ch];
+        savedOverride[ch] = programOverride_[ch];
+    }
+
+    // ---- render the export copy ----
+    events_ = std::move(events);
+    std::stable_sort(events_.begin(), events_.end(),
+                     [](const EngineEvent& a, const EngineEvent& b) { return a.absMs < b.absMs; });
+    nextEvent_ = 0;
+    songPosMs_ = 0.0;
+    const int rc = renderOfflineLocked(outPath, format);
+
+    // ---- restore live state ----
+    if (synth_ != nullptr) {
+        fluid_synth_all_notes_off(synth_, -1);
+        fluid_synth_all_sounds_off(synth_, -1);
+    }
+    std::memset(keyOn_, 0, sizeof(keyOn_));
+    events_ = std::move(savedEvents);
+    nextEvent_ = savedNext;
+    songPosMs_ = savedPos;
+    for (int ch = 0; ch < 16; ++ch) {
+        vol_[ch] = savedVol[ch];
+        pan_[ch] = savedPan[ch];
+        mute_[ch] = savedMute[ch];
+        lastProgram_[ch] = savedProg[ch];
+        programOverride_[ch] = savedOverride[ch];
+    }
+    if (synth_ != nullptr) reapplyChannelState();
+    if (wasPlaying && stream_ != nullptr) {
+        playing_ = true;
+        stream_->requestStart();
+    }
+    return rc;
+}
+
+int Engine::renderOfflineLocked(const char* outPath, int format) {
     if (!sfLoaded_) {
         LOGE("renderOffline: no soundfont loaded");
         return -1;

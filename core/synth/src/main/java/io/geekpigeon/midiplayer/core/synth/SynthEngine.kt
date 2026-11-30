@@ -61,6 +61,12 @@ interface SynthEngine {
 
     fun renderOffline(outPath: String, format: RenderFormat): Result<Unit>
 
+    /**
+     * P6 新增：快照隔离离线渲染——渲染 [events]（从 0 开始），调用前后活跃的
+     * 事件流/播放位置/通道状态保持一致，在播歌曲不中断、不归零。导出场景专用。
+     */
+    fun renderOfflineIsolated(events: List<MidiEvent>, outPath: String, format: RenderFormat): Result<Unit>
+
     val positionMs: StateFlow<Long>
     val pcmFeed: Flow<PcmBlock>
 }

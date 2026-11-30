@@ -93,6 +93,11 @@ jint mp_render_offline(const char* outPath, jint format) {
     if (outPath == nullptr) return -1;
     return Engine::instance().renderOffline(outPath, format);
 }
+jint mp_render_offline_isolated(const int64_t* packed, int count, const char* outPath,
+                                jint format) {
+    if (packed == nullptr || count <= 0 || outPath == nullptr) return -1;
+    return Engine::instance().renderOfflineIsolated(unpackEvents(packed, count), outPath, format);
+}
 void mp_shutdown() { Engine::instance().shutdown(); }
 
 }  // extern "C"
@@ -180,6 +185,19 @@ extern "C" JNIEXPORT jint JNICALL Java_NativeEngine_mp_1render_1offline(JNIEnv* 
     return r;
 }
 
+extern "C" JNIEXPORT jint JNICALL Java_NativeEngine_mp_1render_1offline_1isolated(
+    JNIEnv* env, jclass, jlongArray packed, jstring outPath, jint format) {
+    if (packed == nullptr || outPath == nullptr) return -1;
+    const jsize len = env->GetArrayLength(packed);
+    if (len < 2) return -1;
+    std::vector<int64_t> buf(static_cast<size_t>(len));
+    env->GetLongArrayRegion(packed, 0, len, buf.data());
+    const char* p = env->GetStringUTFChars(outPath, nullptr);
+    jint r = mp_render_offline_isolated(buf.data(), static_cast<int>(len / 2), p, format);
+    env->ReleaseStringUTFChars(outPath, p);
+    return r;
+}
+
 extern "C" JNIEXPORT void JNICALL Java_NativeEngine_mp_1shutdown(JNIEnv*, jclass) {
     mp_shutdown();
 }
@@ -221,6 +239,8 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
          reinterpret_cast<void*>(&Java_NativeEngine_mp_1get_1position_1ms)},
         {"mp_render_offline", "(Ljava/lang/String;I)I",
          reinterpret_cast<void*>(&Java_NativeEngine_mp_1render_1offline)},
+        {"mp_render_offline_isolated", "([JLjava/lang/String;I)I",
+         reinterpret_cast<void*>(&Java_NativeEngine_mp_1render_1offline_1isolated)},
         {"mp_shutdown", "()V", reinterpret_cast<void*>(&Java_NativeEngine_mp_1shutdown)},
     };
     if (env->RegisterNatives(clazz, methods, sizeof(methods) / sizeof(methods[0])) != JNI_OK) {

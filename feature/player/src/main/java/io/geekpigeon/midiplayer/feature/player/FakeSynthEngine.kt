@@ -84,4 +84,10 @@ class FakeSynthEngine : SynthEngine {
 
     override fun renderOffline(outPath: String, format: RenderFormat): Result<Unit> =
         Result.success(Unit)
+
+    override fun renderOfflineIsolated(
+        events: List<MidiEvent>,
+        outPath: String,
+        format: RenderFormat,
+    ): Result<Unit> = Result.success(Unit)
 }
