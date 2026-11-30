@@ -12,6 +12,7 @@ import io.geekpigeon.midiplayer.core.data.db.TrackEntity
 import io.geekpigeon.midiplayer.core.data.db.toDetail
 import io.geekpigeon.midiplayer.core.data.db.toDomain
 import io.geekpigeon.midiplayer.core.data.meta.SongMetadataImporter
+import io.geekpigeon.midiplayer.core.data.saf.SafTreePermission
 import io.geekpigeon.midiplayer.core.data.scan.MidiTreeScanner
 import io.geekpigeon.midiplayer.core.model.ChannelMixerState
 import io.geekpigeon.midiplayer.core.model.PlayQueueEntry
@@ -22,6 +23,7 @@ import io.geekpigeon.midiplayer.core.model.TrackInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -193,14 +195,47 @@ class LibraryRepository(
     companion object {
         private const val SQLITE_VARIABLE_LIMIT = 500
 
+        /**
+         * 元数据编解码版本：2 = SmfParser GBK/UTF-8 自动检测（修复中文乱码）。
+         * 旧版本库（ISO-8859-1 直解）的数据行带乱码标题/歌词/轨道名——用户
+         * 不会主动点刷新，这里在进程首次创建仓库时自动全量重扫一次迁移。
+         * 版本号先落盘，失败也只尝试一次。
+         */
+        private const val META_CODEC_VERSION = 2
+        private const val PREFS = "midipigeon_data"
+        private const val KEY_META_CODEC = "meta_codec_version"
+
+        @Volatile
+        private var migrationChecked = false
+
+        private val migrationScope = kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + Dispatchers.IO,
+        )
+
         fun create(context: Context): LibraryRepository {
-            val db = AppDatabase.get(context)
-            val contentResolver = context.applicationContext.contentResolver
-            return LibraryRepository(
+            val appContext = context.applicationContext
+            val db = AppDatabase.get(appContext)
+            val contentResolver = appContext.contentResolver
+            val repo = LibraryRepository(
                 db = db,
                 scanner = MidiTreeScanner(contentResolver),
                 importer = SongMetadataImporter(contentResolver),
             )
+            if (!migrationChecked) {
+                migrationChecked = true
+                val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                if (prefs.getInt(KEY_META_CODEC, 1) < META_CODEC_VERSION) {
+                    prefs.edit().putInt(KEY_META_CODEC, META_CODEC_VERSION).apply()
+                    val saf = SafTreePermission(appContext)
+                    val tree = saf.rememberedTree
+                    if (tree != null && saf.hasGrantedTree()) {
+                        migrationScope.launch {
+                            runCatching { repo.syncLibrary(tree) }
+                        }
+                    }
+                }
+            }
+            return repo
         }
     }
 }

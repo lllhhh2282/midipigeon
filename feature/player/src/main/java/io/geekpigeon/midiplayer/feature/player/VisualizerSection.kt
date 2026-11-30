@@ -37,7 +37,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.geekpigeon.midiplayer.core.midi.MidiEvent
 import io.geekpigeon.midiplayer.core.synth.PcmBlock
-import io.geekpigeon.midiplayer.feature.player.score.ScoreView
 import io.geekpigeon.midiplayer.feature.player.visualizer.DRUM_CHANNEL
 import io.geekpigeon.midiplayer.feature.player.visualizer.NoteBar
 import io.geekpigeon.midiplayer.feature.player.visualizer.SpectrumAnalyzer
@@ -76,16 +75,17 @@ internal fun VisualizerSection(
         stringResource(R.string.player_tab_piano_roll),
         stringResource(R.string.player_tab_spectrum),
         stringResource(R.string.player_tab_oscilloscope),
-        stringResource(R.string.player_tab_score),
     )
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    // rememberSaveable 可能带着旧版 4-Tab 的选中索引（乐谱 Tab 已删除），钳位防越界。
+    var selectedTabRaw by rememberSaveable { mutableIntStateOf(0) }
+    val selectedTab = selectedTabRaw.coerceIn(0, tabs.lastIndex)
 
     Column {
         TabRow(selectedTabIndex = selectedTab) {
             tabs.forEachIndexed { index, label ->
                 Tab(
                     selected = selectedTab == index,
-                    onClick = { selectedTab = index },
+                    onClick = { selectedTabRaw = index },
                     text = { Text(label, maxLines = 1) },
                 )
             }
@@ -93,13 +93,12 @@ internal fun VisualizerSection(
         when (selectedTab) {
             0 -> PianoRollView(events, positionMs, isPlaying, tempoScale)
             1 -> SpectrumView(pcmFeed)
-            2 -> OscilloscopeView(pcmFeed)
-            else -> ScoreView(events, positionMs)
+            else -> OscilloscopeView(pcmFeed)
         }
     }
 }
 
-/** 视图共用的圆角底衬容器（乐谱视图 [ScoreView] 亦复用）。 */
+/** 视图共用的圆角底衬容器。 */
 @Composable
 internal fun VisualizerSurface(content: @Composable BoxScope.() -> Unit) {
     Box(

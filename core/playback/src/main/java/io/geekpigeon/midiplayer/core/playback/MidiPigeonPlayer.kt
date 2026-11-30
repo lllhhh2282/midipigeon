@@ -42,6 +42,12 @@ import kotlinx.coroutines.launch
 @OptIn(UnstableApi::class)
 class MidiPigeonPlayer(
     private val controller: PlaybackController,
+    /**
+     * 曲库标题解析（mediaId/URI → 歌曲标题），由 service 经 LibraryRepository
+     * 提供；null = 始终回退文件名。系统侧（通知/锁屏/Auto）显示的是这里的
+     * MediaMetadata.title。
+     */
+    private val resolveTitle: (suspend (String) -> String?)? = null,
 ) : SimpleBasePlayer(Looper.getMainLooper()) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -54,12 +60,33 @@ class MidiPigeonPlayer(
     @Volatile
     private var lastQueue: List<String> = emptyList()
 
+    /** 已解析的媒体标题缓存（uri → title），解析完成后 invalidateState 刷新。 */
+    @Volatile
+    private var titles: Map<String, String> = emptyMap()
+
     init {
         scope.launch {
             controller.state.collect { s ->
                 snapshot = buildSnapshot(s)
                 invalidateState()
+                resolvePendingTitles()
             }
+        }
+    }
+
+    /** 后台解析队列里尚未解析的标题（IO 线程），完成一次状态刷新让系统侧看到。 */
+    private suspend fun resolvePendingTitles() {
+        val resolver = resolveTitle ?: return
+        val (queue, _) = controller.queueSnapshot()
+        val missing = queue.filter { it !in titles }
+        if (missing.isEmpty()) return
+        val resolved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            missing.mapNotNull { uri -> resolver(uri)?.takeIf { it.isNotBlank() }?.let { uri to it } }
+        }
+        if (resolved.isNotEmpty()) {
+            titles = titles + resolved
+            snapshot = buildSnapshot(controller.state.value)
+            invalidateState()
         }
     }
 
@@ -209,7 +236,15 @@ class MidiPigeonPlayer(
     }
 
     private fun displayTitle(uri: String): String =
-        uri.substringAfterLast('/').substringBefore('?').takeIf { it.isNotBlank() } ?: uri
+        titles[uri]
+            // 回退：解码 percent-encoding 再取文件名（此前把 %3A/%2F 原样
+            // 显示给系统通知/锁屏），并去掉扩展名。
+            ?: android.net.Uri.decode(uri)
+                .substringAfterLast('/')
+                .substringBefore('?')
+                .substringBeforeLast('.', uri)
+                .takeIf { it.isNotBlank() }
+            ?: uri
 
     companion object {
         private const val SEEK_BACK_INCREMENT_MS = 10_000L

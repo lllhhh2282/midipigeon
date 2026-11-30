@@ -11,6 +11,7 @@ import androidx.media3.session.MediaSession
 import dagger.hilt.android.AndroidEntryPoint
 import io.geekpigeon.midiplayer.core.data.LibraryRepository
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
 
 /** 1.11.1 中 [MediaLibrarySession] 为 [MediaLibraryService] 的嵌套类型。 */
 private typealias MediaLibrarySession = MediaLibraryService.MediaLibrarySession
@@ -63,7 +64,11 @@ class MidiPigeonMediaSessionService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
-        player = MidiPigeonPlayer(controller)
+        // 系统侧（通知/锁屏/Auto）显示的歌名：优先曲库标题，回退解码文件名。
+        val libraryRepo = LibraryRepository.create(this)
+        player = MidiPigeonPlayer(controller) { uri ->
+            libraryRepo.observeSong(uri).first()?.title
+        }
         libraryCallback = MediaLibraryBrowseCallback(LibraryRepository.create(this))
         val builder = MediaLibrarySession.Builder(this, player, libraryCallback)
         buildSessionActivity()?.let { builder.setSessionActivity(it) }

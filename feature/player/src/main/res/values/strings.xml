@@ -9,10 +9,8 @@
     <string name="player_tab_piano_roll">瀑布</string>
     <string name="player_tab_spectrum">频谱</string>
     <string name="player_tab_oscilloscope">示波器</string>
-    <string name="player_tab_score">乐谱</string>
     <string name="player_visualizer_empty_events">暂无音符数据，开始播放后显示瀑布</string>
     <string name="player_visualizer_empty_pcm">暂无音频数据，开始播放后显示</string>
-    <string name="player_visualizer_empty_score">暂无乐谱数据，加载曲目后显示</string>
 
     <!-- T3.1 tempo / transpose -->
     <string name="player_tempo">速度</string>
