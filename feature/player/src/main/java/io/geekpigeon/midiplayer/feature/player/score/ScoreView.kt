@@ -94,8 +94,8 @@ private fun DrawScope.drawScore(window: ScoreWindow, posMs: Long, colors: ScoreC
     val halfGap = lineGap / 2
     val staffGap = 3f * lineGap
     val systemH = 11f * lineGap
-    val headW = lineGap * 1.5f
-    val headH = lineGap * 1.02f
+    val headW = lineGap * 1.22f
+    val headH = lineGap * 0.95f
 
     var measureCursor = 0
     var systemTop = vPad
@@ -167,18 +167,20 @@ private fun DrawScope.drawMeasure(
     val chords = m.chords
     if (chords.isEmpty()) return
     val innerW = innerRight - innerLeft
-    fun slotX(i: Int) = innerLeft + innerW * (i + 0.5f) / chords.size
+    // 水平位置按小节内 1/16 槽位映射（节奏保真）；按和弦序号等分会把
+    // 密集小节压成一团不可读的黑块。
+    fun slotX(slot: Int) = innerLeft + innerW * (slot + 0.5f) / ScorePiece.SLOTS_PER_MEASURE
 
     // 符杠（先画，垫在符头之下）
     for (b in m.beams) {
         val top = if (b.staff == StaffKind.TREBLE) trebleTop else bassTop
-        val tip1 = stemTip(chords[b.startSlot], b.staff, slotX(b.startSlot), top, halfGap, lineGap)
-        val tip2 = stemTip(chords[b.endSlot], b.staff, slotX(b.endSlot), top, halfGap, lineGap)
+        val tip1 = stemTip(chords[b.startSlot], b.staff, slotX(chords[b.startSlot].slot), top, halfGap, lineGap)
+        val tip2 = stemTip(chords[b.endSlot], b.staff, slotX(chords[b.endSlot].slot), top, halfGap, lineGap)
         drawBeam(tip1, tip2, chords[b.startSlot].stemDown(b.staff), lineGap, colors.ink, b.sixteenth)
     }
 
-    for ((i, chord) in chords.withIndex()) {
-        val x = slotX(i)
+    for (chord in chords) {
+        val x = slotX(chord.slot)
         for (staff in StaffKind.entries) {
             val notes = chord.notes.filter { it.staff == staff }
             if (notes.isEmpty()) continue

@@ -24,7 +24,10 @@ data class SmfParseResult(
  *   from it after every track has been scanned (tempo events may live in any
  *   track, and in format 2 each track carries its own);
  * - track events are stable-sorted by `absMs`;
- * - meta text is decoded as ISO-8859-1 (single-byte safe for ASCII).
+ * - meta text encoding is undeclared by the SMF spec and practice varies:
+ *   ASCII/UTF-8 for western files, GBK for legacy Chinese files, and
+ *   ISO-8859-1 as the historical default. [decodeText] tries strict UTF-8,
+ *   then strict GBK, then falls back to ISO-8859-1 (never fails).
  */
 object SmfParser {
 
@@ -200,7 +203,23 @@ object SmfParser {
         return channel
     }
 
-    private fun decodeText(payload: ByteArray): String = String(payload, Charsets.ISO_8859_1)
+    private fun decodeText(payload: ByteArray): String {
+        if (payload.isEmpty()) return ""
+        decodeStrict(payload, Charsets.UTF_8)?.let { return it }
+        decodeStrict(payload, GBK_CHARSET)?.let { return it }
+        return String(payload, Charsets.ISO_8859_1)
+    }
+
+    /** Decodes only when the bytes are well-formed in [charset]; null otherwise. */
+    private fun decodeStrict(bytes: ByteArray, charset: java.nio.charset.Charset): String? =
+        runCatching {
+            charset
+                .newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(bytes))
+                .toString()
+        }.getOrNull()
 
     private class TrackDraft(
         val index: Int,
@@ -312,6 +331,7 @@ object SmfParser {
 
     private val HEADER_MAGIC = "MThd".toByteArray(Charsets.US_ASCII)
     private val TRACK_MAGIC = "MTrk".toByteArray(Charsets.US_ASCII)
+    private val GBK_CHARSET = java.nio.charset.Charset.forName("GBK")
 
     private const val META_COPYRIGHT = 0x02
     private const val META_TRACK_NAME = 0x03

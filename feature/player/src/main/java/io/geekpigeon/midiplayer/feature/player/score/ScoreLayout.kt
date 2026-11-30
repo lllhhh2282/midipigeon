@@ -36,6 +36,8 @@ data class ScoreNote(
 
 /** 同拍位音符聚合（可跨谱表共享一个水平槽位）。 */
 class ScoreChord(
+    /** 小节内 1/16 槽位（0..SLOTS_PER_MEASURE-1）；水平定位按槽位而非序号。 */
+    val slot: Int,
     val startBeat: Double,
     val notes: List<ScoreNote>,
 ) {
@@ -97,9 +99,11 @@ class ScorePiece private constructor(
         for (m in first..last) {
             val chords = (0 until SLOTS_PER_MEASURE).mapNotNull { slot ->
                 bySlot[m.toLong() * SLOTS_PER_MEASURE + slot]
-                    ?.let { ScoreChord(slot / SLOTS_PER_BEAT.toDouble(), it) }
+                    ?.let { ScoreChord(slot, slot / SLOTS_PER_BEAT.toDouble(), it) }
             }
-            measures.add(ScoreMeasure(m, chords, buildBeams(chords)))
+            // 密度过高时符杠会熔成黑带，宁可不画（符头/符干保留）。
+            val beams = if (chords.size > MAX_BEAMED_CHORDS) emptyList() else buildBeams(chords)
+            measures.add(ScoreMeasure(m, chords, beams))
         }
 
         val posInMeasure = ((posMs - cur * measureMs).toDouble() / measureMs).coerceIn(0.0, 1.0)
@@ -113,7 +117,8 @@ class ScorePiece private constructor(
 
         fun build(events: List<MidiEvent>): ScorePiece? {
             if (events.isEmpty()) return null
-            val bars = buildNoteBars(events)
+            // 打击乐通道不上谱表（鼓点音高无五线谱含义，只会糊成噪点）。
+            val bars = buildNoteBars(events).filter { it.channel != DRUM_CHANNEL }
             if (bars.isEmpty()) return null
             val beatMs = estimateBeatMs(bars)
             val measureMs = beatMs * BEATS_PER_MEASURE
@@ -217,7 +222,8 @@ private fun buildBeams(chords: List<ScoreChord>): List<ScoreBeam> {
 }
 
 private const val DEFAULT_BEAT_MS = 500L
-private const val MIN_ONSET_DELTA_MS = 40L
+private const val MAX_BEAMED_CHORDS = 14
+private const val MIN_ONSET_DELTA_MS = 80L
 private const val MAX_ONSET_DELTA_MS = 2_500L
 private const val MIN_BPM = 40.0
 private const val MAX_BPM = 240.0

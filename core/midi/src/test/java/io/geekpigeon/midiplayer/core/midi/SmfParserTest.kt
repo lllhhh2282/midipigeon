@@ -1,5 +1,6 @@
 package io.geekpigeon.midiplayer.core.midi
 
+import java.nio.charset.Charset
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -169,6 +170,32 @@ class SmfParserTest {
             listOf(MidiEvent(500L, EventType.NOTE_ON, 0, 60, 100)),
             result.file.tracks[0].events,
         )
+    }
+
+    @Test
+    fun `meta text detects UTF-8 GBK and plain ASCII`() {
+        val gbk = Charset.forName("GBK")
+        fun fileWithTitle(titleBytes: ByteArray) = MidiFixtures.smf(
+            format = 0,
+            division = 1000,
+            MidiFixtures.track {
+                tempo(0, 1_000_000)
+                meta(0, 0x03, titleBytes)
+                endOfTrack()
+            },
+        )
+
+        // GBK-encoded Chinese title (legacy Chinese MIDI files) — must not
+        // surface as ISO-8859-1 mojibake like "¡¶À¼Í¤Ðò¡·".
+        val gbkTitle = "《兰亭序》".toByteArray(gbk)
+        assertEquals("《兰亭序》", SmfParser.parse(fileWithTitle(gbkTitle)).meta.title)
+
+        // UTF-8 Chinese title (modern encoders).
+        val utf8Title = "夜曲".toByteArray(Charsets.UTF_8)
+        assertEquals("夜曲", SmfParser.parse(fileWithTitle(utf8Title)).meta.title)
+
+        // ASCII stays ASCII.
+        assertEquals("Etude", SmfParser.parse(fileWithTitle("Etude".toByteArray(Charsets.US_ASCII))).meta.title)
     }
 
     @Test

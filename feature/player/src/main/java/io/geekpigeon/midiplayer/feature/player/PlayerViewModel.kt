@@ -1,5 +1,6 @@
 package io.geekpigeon.midiplayer.feature.player
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,7 +32,10 @@ data class PlayerUiState(
         get() = playback.status == PlaybackStatus.PLAYING
 
     val songTitle: String?
+        // content:// URI 是 percent-encoded：先解码再取末段，否则显示
+        // "primary%3ADownload%2F..." 这种机器串。
         get() = playback.currentSongUri
+            ?.let { Uri.decode(it) }
             ?.substringAfterLast('/')
             ?.substringBefore('?')
             ?.takeIf { it.isNotBlank() }
