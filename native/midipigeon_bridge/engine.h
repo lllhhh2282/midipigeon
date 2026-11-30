@@ -99,6 +99,8 @@ public:
     void setTempoScale(float x);
     void allNotesOff();
     void cc(int channel, int ctl, int val);
+    /** Master output gain (P6 UI: 音量滑杆), applied on the PCM chain. */
+    void setMasterGain(float gain);
     int readPcm(float* out, int maxFrames);  // returns frames read (<= maxFrames)
     int64_t positionMs();
     int renderOffline(const char* outPath, int format);  // 0 = WAV, 1 = OGG; 0 = OK
@@ -146,6 +148,7 @@ private:
     size_t nextEvent_ = 0;
     double songPosMs_ = 0.0;
     double tempoScale_ = 1.0;
+    float masterGain_ = 1.0f;
 
     oboe::AudioStream* stream_ = nullptr;
     std::atomic<bool> playing_{false};
@@ -158,6 +161,13 @@ private:
     // (e.g. sustained by the hold pedal) would stack voices indefinitely and
     // grow louder; we force noteoff before a re-noteon of an already-on key.
     bool keyOn_[16][128] = {};
+
+    // Hold-pedal (CC64) state per channel. Under the pedal, plain noteoff is
+    // deferred by FluidSynth, so the same-key dedup in dispatchEvent would
+    // still let voices stack (user-reported: a single note growing forever on
+    // pedal-heavy songs like God Knows) — a re-noteon while the pedal is held
+    // hard-kills the channel's voices instead.
+    bool pedal_[16] = {};
 
     // Per-channel mixer state (mirrors what we last sent to the synth so that
     // mute / program-override survive synth recreation).

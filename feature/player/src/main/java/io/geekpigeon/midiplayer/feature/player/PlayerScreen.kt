@@ -1,8 +1,10 @@
 package io.geekpigeon.midiplayer.feature.player
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +17,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Pause
@@ -72,6 +77,9 @@ import kotlinx.coroutines.flow.flow
 /** 变速滑杆范围（与 PlaybackController 的 0.25x–4x 一致）。 */
 private val TEMPO_SCALE_RANGE = 0.25f..4f
 
+/** 变速步进粒度（−/+ 按钮）。 */
+private const val TEMPO_STEP = 0.05f
+
 /** 变调步进范围（任务书：±12 半音；引擎侧容到 ±24）。 */
 private const val MIN_TRANSPOSE = -12
 private const val MAX_TRANSPOSE = 12
@@ -94,6 +102,9 @@ fun PlayerScreen(viewModel: PlayerViewModel = hiltViewModel()) {
         onNext = viewModel::skipToNext,
         onTempoScaleChange = viewModel::setTempoScale,
         onTransposeChange = viewModel::setTranspose,
+        onMasterVolumeChange = viewModel::setMasterVolume,
+        queueProvider = viewModel::queueSnapshot,
+        onOpenSong = viewModel::openSong,
     )
 }
 
@@ -109,6 +120,9 @@ internal fun PlayerScreenContent(
     onNext: () -> Unit,
     onTempoScaleChange: (Float) -> Unit = {},
     onTransposeChange: (Int) -> Unit = {},
+    onMasterVolumeChange: (Float) -> Unit = {},
+    queueProvider: () -> List<Pair<String, Boolean>> = { emptyList() },
+    onOpenSong: (String) -> Unit = {},
 ) {
     val playback = state.playback
     val idleTitle = stringResource(R.string.player_idle_title)
@@ -228,11 +242,18 @@ internal fun PlayerScreenContent(
         }
 
         // Transport controls (+ 导出入口在右下角)。
+        var showQueueDialog by remember { mutableStateOf(false) }
         Box(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.align(Alignment.Center),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                IconButton(onClick = { showQueueDialog = true }) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.QueueMusic,
+                        contentDescription = stringResource(R.string.player_queue),
+                    )
+                }
                 IconButton(onClick = onPrevious) {
                     Icon(
                         Icons.Filled.SkipPrevious,
@@ -271,14 +292,70 @@ internal fun PlayerScreenContent(
             }
         }
 
-        // T3.1: tempo scale (pitch-preserving) slider + transpose stepper.
-        TempoTransposeSection(
+        // T3.1 (P6 重排): 音量滑杆 + 速度/移调步进控件。
+        VolumeTempoTransposeSection(
             tempoScale = playback.tempoScale,
             transpose = playback.transpose,
             onTempoScaleChange = onTempoScaleChange,
             onTransposeChange = onTransposeChange,
+            onMasterVolumeChange = onMasterVolumeChange,
         )
+
+        if (showQueueDialog) {
+            QueueDialog(
+                items = queueProvider(),
+                onSelect = { uri ->
+                    showQueueDialog = false
+                    onOpenSong(uri)
+                },
+                onDismiss = { showQueueDialog = false },
+            )
+        }
     }
+}
+
+/** 播放列表对话框：队列快照，当前曲目高亮，点击切歌。 */
+@Composable
+private fun QueueDialog(
+    items: List<Pair<String, Boolean>>,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.player_queue)) },
+        text = {
+            if (items.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.player_queue_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    items.forEach { (uri, isCurrent) ->
+                        Text(
+                            text = Uri.decode(uri).substringAfterLast('/').substringBefore('?'),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (isCurrent) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelect(uri) }
+                                .padding(vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("关闭") }
+        },
+    )
 }
 
 /**
@@ -356,36 +433,86 @@ private fun SlimSeekBar(
     }
 }
 
-/** Tempo-scale slider (0.25x–4x) + transpose stepper (±12 semitones, T3.1). */
+/**
+ * P6 重排：音量滑杆（主输出增益，替换原速度滑杆位置）+ 速度/移调步进控件
+ * （用户反馈：速度不该占滑杆，应与移调同用 −/+ 控件）。
+ */
 @Composable
-private fun TempoTransposeSection(
+private fun VolumeTempoTransposeSection(
     tempoScale: Float,
     transpose: Int,
     onTempoScaleChange: (Float) -> Unit,
     onTransposeChange: (Int) -> Unit,
+    onMasterVolumeChange: (Float) -> Unit,
 ) {
+    var masterVolume by remember { mutableFloatStateOf(1f) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.player_volume),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.width(44.dp),
+            )
+            Slider(
+                value = masterVolume,
+                onValueChange = {
+                    masterVolume = it
+                    onMasterVolumeChange(it)
+                },
+                valueRange = 0f..1.5f,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp),
+            )
+            Text(
+                text = String.format(Locale.US, "%d%%", (masterVolume * 100).toInt()),
+                style = MaterialTheme.typography.labelMedium,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(44.dp),
+            )
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = stringResource(R.string.player_tempo),
                 style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.width(44.dp),
             )
-            Slider(
-                value = tempoScale.coerceIn(TEMPO_SCALE_RANGE.start, TEMPO_SCALE_RANGE.endInclusive),
-                onValueChange = onTempoScaleChange,
-                valueRange = TEMPO_SCALE_RANGE,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 12.dp),
-            )
+            IconButton(
+                onClick = {
+                    onTempoScaleChange(
+                        (tempoScale - TEMPO_STEP).coerceAtLeast(TEMPO_SCALE_RANGE.start),
+                    )
+                },
+                enabled = tempoScale > TEMPO_SCALE_RANGE.start,
+            ) {
+                Icon(
+                    Icons.Filled.Remove,
+                    contentDescription = stringResource(R.string.player_transpose_down),
+                )
+            }
             Text(
                 text = String.format(Locale.US, "%.2fx", tempoScale),
                 style = MaterialTheme.typography.labelMedium,
-                textAlign = TextAlign.End,
-                modifier = Modifier.width(52.dp),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(64.dp),
             )
+            IconButton(
+                onClick = {
+                    onTempoScaleChange(
+                        (tempoScale + TEMPO_STEP).coerceAtMost(TEMPO_SCALE_RANGE.endInclusive),
+                    )
+                },
+                enabled = tempoScale < TEMPO_SCALE_RANGE.endInclusive,
+            ) {
+                Icon(
+                    Icons.Filled.Add,
+                    contentDescription = stringResource(R.string.player_transpose_up),
+                )
+            }
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -393,6 +520,7 @@ private fun TempoTransposeSection(
             Text(
                 text = stringResource(R.string.player_transpose),
                 style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.width(44.dp),
             )
             IconButton(
                 onClick = { onTransposeChange((transpose - 1).coerceAtLeast(MIN_TRANSPOSE)) },

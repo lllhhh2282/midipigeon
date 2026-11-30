@@ -55,6 +55,7 @@ void mp_all_notes_off(void);
 
 // Real-time mixer / FX parameter (contract C extended CC number space).
 void mp_cc(int ch, int ctl, int val);
+void mp_set_master_gain(float gain);  // 【P6 新增】主输出增益 0..2（PCM 链上乘算）
 
 // Reads up to maxFrames of interleaved stereo float PCM from the
 // visualizer ring buffer; returns the number of frames actually read.

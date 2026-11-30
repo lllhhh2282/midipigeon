@@ -224,6 +224,7 @@ void Engine::submitEvents(std::vector<EngineEvent> events) {
         fluid_synth_all_sounds_off(synth_, -1);
     }
     std::memset(keyOn_, 0, sizeof(keyOn_));
+    std::memset(pedal_, 0, sizeof(pedal_));
 }
 
 void Engine::submitLive(std::vector<EngineEvent> events) {
@@ -248,8 +249,16 @@ void Engine::dispatchEvent(const EngineEvent& ev) {
             if (keyOn_[ev.channel][ev.p1]) {
                 // Same-pitch re-noteon while the key is still sounding (hold
                 // pedal, overlapped ties): FluidSynth would layer another
-                // voice on top, stacking volume without bound.
-                fluid_synth_noteoff(synth_, ev.channel, ev.p1);
+                // voice on top, stacking volume without bound. Worse, under
+                // the hold pedal a plain noteoff is DEFERRED — so when the
+                // pedal is down we hard-kill the channel's voices instead
+                // (user-reported: one note stacking forever on God Knows).
+                if (pedal_[ev.channel]) {
+                    fluid_synth_all_sounds_off(synth_, ev.channel);
+                    std::memset(keyOn_[ev.channel], 0, sizeof(keyOn_[ev.channel]));
+                } else {
+                    fluid_synth_noteoff(synth_, ev.channel, ev.p1);
+                }
             }
             fluid_synth_noteon(synth_, ev.channel, ev.p1, ev.p2);
             keyOn_[ev.channel][ev.p1] = true;
@@ -264,6 +273,7 @@ void Engine::dispatchEvent(const EngineEvent& ev) {
         case T_CC:
             if (ev.p1 == 7) vol_[ev.channel] = ev.p2;
             if (ev.p1 == 10) pan_[ev.channel] = ev.p2;
+            if (ev.p1 == 64) pedal_[ev.channel] = ev.p2 >= 64;
             fluid_synth_cc(synth_, ev.channel, ev.p1, ev.p2);
             break;
         case T_PROGRAM_CHANGE:
@@ -313,9 +323,10 @@ void Engine::renderInto(float* interleaved, int frames) {
         scratchR_.resize(frames);
     }
     fluid_synth_write_float(synth_, frames, scratchL_.data(), 0, 1, scratchR_.data(), 0, 1);
+    const float gain = masterGain_;
     for (int i = 0; i < frames; ++i) {
-        interleaved[2 * i] = scratchL_[i];
-        interleaved[2 * i + 1] = scratchR_[i];
+        interleaved[2 * i] = scratchL_[i] * gain;
+        interleaved[2 * i + 1] = scratchR_[i] * gain;
     }
     applyEq(interleaved, frames);
 }
@@ -400,6 +411,7 @@ void Engine::seekMs(int64_t ms) {
         fluid_synth_all_sounds_off(synth_, -1);
     }
     std::memset(keyOn_, 0, sizeof(keyOn_));
+    std::memset(pedal_, 0, sizeof(pedal_));
     songPosMs_ = std::max<int64_t>(0, ms);
     nextEvent_ = static_cast<size_t>(std::lower_bound(
                                          events_.begin(), events_.end(), songPosMs_,
@@ -419,6 +431,7 @@ void Engine::allNotesOff() {
         fluid_synth_all_sounds_off(synth_, -1);
     }
     std::memset(keyOn_, 0, sizeof(keyOn_));
+    std::memset(pedal_, 0, sizeof(pedal_));
 }
 
 void Engine::cc(int channel, int ctl, int val) {
@@ -473,6 +486,11 @@ void Engine::cc(int channel, int ctl, int val) {
 void Engine::updateEqBand(int band) {
     eqLeft_[band].setPeaking(kEqFreqs[band], 1.0, eqGainDb_[band], synthRate_);
     eqRight_[band].setPeaking(kEqFreqs[band], 1.0, eqGainDb_[band], synthRate_);
+}
+
+void Engine::setMasterGain(float gain) {
+    std::lock_guard<std::mutex> lk(m_);
+    masterGain_ = gain < 0.0f ? 0.0f : (gain > 2.0f ? 2.0f : gain);
 }
 
 int Engine::readPcm(float* out, int maxFrames) {
@@ -671,6 +689,7 @@ int Engine::renderOfflineIsolated(std::vector<EngineEvent> events,
         fluid_synth_all_sounds_off(synth_, -1);
     }
     std::memset(keyOn_, 0, sizeof(keyOn_));
+    std::memset(pedal_, 0, sizeof(pedal_));
     events_ = std::move(savedEvents);
     nextEvent_ = savedNext;
     songPosMs_ = savedPos;
@@ -706,6 +725,7 @@ int Engine::renderOfflineLocked(const char* outPath, int format) {
     fluid_synth_all_notes_off(synth_, -1);
     fluid_synth_all_sounds_off(synth_, -1);
     std::memset(keyOn_, 0, sizeof(keyOn_));
+    std::memset(pedal_, 0, sizeof(pedal_));
     songPosMs_ = 0.0;
     nextEvent_ = 0;
 

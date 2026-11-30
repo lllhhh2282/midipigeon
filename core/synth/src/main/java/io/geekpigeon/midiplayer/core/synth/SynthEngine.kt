@@ -58,6 +58,7 @@ interface SynthEngine {
     fun setReverb(room: Float, damp: Float, level: Float)
     fun setChorus(voices: Int, level: Float)
     fun setEq(bands: FloatArray)              // 10 band gains in dB (-12..+12)
+    fun setMasterVolume(volume: Float)        // P6 主音量 0..2（1=原始电平）
 
     fun renderOffline(outPath: String, format: RenderFormat): Result<Unit>
 

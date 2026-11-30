@@ -82,6 +82,8 @@ class FakeSynthEngine : SynthEngine {
 
     override fun setEq(bands: FloatArray) = Unit
 
+    override fun setMasterVolume(volume: Float) = Unit
+
     override fun renderOffline(outPath: String, format: RenderFormat): Result<Unit> =
         Result.success(Unit)
 

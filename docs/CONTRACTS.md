@@ -124,6 +124,7 @@ interface SynthEngine {
     fun setReverb(room: Float, damp: Float, level: Float)
     fun setChorus(voices: Int, level: Float)
     fun setEq(bands: FloatArray)               // 10 段增益，dB 值（-12..+12）
+    fun setMasterVolume(volume: Float)       // 【P6 新增】主音量 0..2（1=原始电平）
     fun renderOffline(outPath: String, format: RenderFormat): Result<Unit>
     /** 【P6 新增】快照隔离渲染：渲染给定事件流，调用前后活跃事件流/位置/通道状态一致（导出不打断播放）。 */
     fun renderOfflineIsolated(events: List<MidiEvent>, outPath: String, format: RenderFormat): Result<Unit>

@@ -222,6 +222,16 @@ class PlaybackController @Inject constructor(
         engine.setTransposePolicy(applyToDrums)
     }
 
+    /** 主音量（P6 播放页音量滑杆；0..2，1=原始电平）。 */
+    fun setMasterVolume(volume: Float) {
+        engine.setMasterVolume(volume)
+    }
+
+    /** 当前播放队列快照（播放列表 UI 用）：(uri 列表, 当前索引)。 */
+    fun queue(): Pair<List<String>, Int> = synchronized(queue) {
+        queue.toList() to queueIndex
+    }
+
     fun setChannel(
         ch: Int,
         mute: Boolean,

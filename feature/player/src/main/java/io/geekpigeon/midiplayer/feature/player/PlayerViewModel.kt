@@ -78,6 +78,13 @@ class PlayerViewModel @Inject constructor(
     fun setTempoScale(x: Float) = controller.setTempoScale(x)
     fun setTranspose(semitones: Int) = controller.setTranspose(semitones)
     fun setTransposePolicy(applyToDrums: Boolean) = controller.setTransposePolicy(applyToDrums)
+    fun setMasterVolume(volume: Float) = controller.setMasterVolume(volume)
+
+    /** 播放列表快照：[(uri, 是否当前曲目)]。 */
+    fun queueSnapshot(): List<Pair<String, Boolean>> {
+        val (uris, index) = controller.queue()
+        return uris.mapIndexed { i, uri -> uri to (i == index) }
+    }
     fun setChannel(
         ch: Int,
         mute: Boolean,

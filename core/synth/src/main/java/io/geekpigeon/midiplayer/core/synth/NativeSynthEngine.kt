@@ -182,6 +182,10 @@ class NativeSynthEngine @Inject constructor(
         }
     }
 
+    override fun setMasterVolume(volume: Float) {
+        NativeEngine.mp_set_master_gain(volume)
+    }
+
     override fun renderOffline(outPath: String, format: RenderFormat): Result<Unit> = runCatching {
         val rc = NativeEngine.mp_render_offline(outPath, format.ordinal) // 0=WAV 1=OGG
         check(rc == 0) { "mp_render_offline returned $rc" }

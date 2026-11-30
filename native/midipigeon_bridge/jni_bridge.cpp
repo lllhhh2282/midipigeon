@@ -84,6 +84,7 @@ void mp_seek_ms(int64_t ms) { Engine::instance().seekMs(ms); }
 void mp_set_tempo_scale(float x) { Engine::instance().setTempoScale(x); }
 void mp_all_notes_off() { Engine::instance().allNotesOff(); }
 void mp_cc(int ch, int ctl, int val) { Engine::instance().cc(ch, ctl, val); }
+void mp_set_master_gain(float gain) { Engine::instance().setMasterGain(gain); }
 jint mp_read_pcm(jfloat* out, jint maxFrames) {
     if (out == nullptr || maxFrames <= 0) return 0;
     return Engine::instance().readPcm(out, maxFrames);
@@ -160,6 +161,11 @@ extern "C" JNIEXPORT void JNICALL Java_NativeEngine_mp_1cc(JNIEnv*, jclass, jint
     mp_cc(ch, ctl, val);
 }
 
+extern "C" JNIEXPORT void JNICALL Java_NativeEngine_mp_1set_1master_1gain(JNIEnv*, jclass,
+                                                                            jfloat gain) {
+    mp_set_master_gain(gain);
+}
+
 extern "C" JNIEXPORT jint JNICALL Java_NativeEngine_mp_1read_1pcm(JNIEnv* env, jclass,
                                                                   jfloatArray out) {
     if (out == nullptr) return 0;
@@ -234,6 +240,8 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
         {"mp_all_notes_off", "()V",
          reinterpret_cast<void*>(&Java_NativeEngine_mp_1all_1notes_1off)},
         {"mp_cc", "(III)V", reinterpret_cast<void*>(&Java_NativeEngine_mp_1cc)},
+        {"mp_set_master_gain", "(F)V",
+         reinterpret_cast<void*>(&Java_NativeEngine_mp_1set_1master_1gain)},
         {"mp_read_pcm", "([F)I", reinterpret_cast<void*>(&Java_NativeEngine_mp_1read_1pcm)},
         {"mp_get_position_ms", "()J",
          reinterpret_cast<void*>(&Java_NativeEngine_mp_1get_1position_1ms)},

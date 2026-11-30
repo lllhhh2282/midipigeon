@@ -34,6 +34,9 @@ object NativeEngine {
     external fun mp_all_notes_off()
     external fun mp_cc(ch: Int, ctl: Int, value: Int)
 
+    /** Master output gain 0..2 (P6 volume slider). */
+    external fun mp_set_master_gain(gain: Float)
+
     /** [out] capacity = 2 * maxFrames interleaved stereo; returns frames read. */
     external fun mp_read_pcm(out: FloatArray): Int
     external fun mp_get_position_ms(): Long
