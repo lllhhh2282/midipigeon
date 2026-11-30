@@ -16,8 +16,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      # setup-android@v3 installs the removed legacy 'tools' package and fails —
+      # install exactly what the build needs instead.
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | $SDKMANAGER --licenses > /dev/null || true
+          $SDKMANAGER "build-tools;37.0.0" "platform-tools" "platforms;android-37.2" ||
+            $SDKMANAGER "build-tools;37.0.0" "platform-tools" "platforms;android-37"
 
       # Native libs are produced by native-check; for the JVM-side build we
       # only need placeholder-free compilation — jniLibs may be absent on
@@ -61,8 +67,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | $SDKMANAGER --licenses > /dev/null || true
+          $SDKMANAGER "build-tools;37.0.0" "platform-tools" "platforms;android-37.2" ||
+            $SDKMANAGER "build-tools;37.0.0" "platform-tools" "platforms;android-37"
 
       - name: Restore keystore from secrets
         env:
