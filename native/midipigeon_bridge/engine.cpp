@@ -224,6 +224,18 @@ void Engine::submitEvents(std::vector<EngineEvent> events) {
     if (synth_ != nullptr) {
         fluid_synth_all_notes_off(synth_, -1);
         fluid_synth_all_sounds_off(synth_, -1);
+        // Reset per-channel performance controllers that LEAK ACROSS SONGS in
+        // the synth itself. A file that ends with the hold pedal down (CC64
+        // never released — common) would otherwise latch the pedal forever:
+        // every later note-off is deferred and voices stack without bound
+        // (user-diagnosed: only happens when the song is not the first one
+        // played after launch, because a fresh synth starts with a clean state).
+        for (int ch = 0; ch < 16; ++ch) {
+            fluid_synth_cc(synth_, ch, 64, 0);       // hold pedal off
+            fluid_synth_cc(synth_, ch, 66, 0);       // sostenuto off
+            fluid_synth_cc(synth_, ch, 67, 0);       // soft pedal off
+            fluid_synth_pitch_bend(synth_, ch, 0x2000);  // bend back to center
+        }
     }
     std::memset(keyOn_, 0, sizeof(keyOn_));
     std::memset(pedal_, 0, sizeof(pedal_));
