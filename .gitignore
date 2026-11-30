@@ -31,6 +31,7 @@ app/src/main/jniLibs/
 *.keystore
 !debug.keystore
 *.jks
+passwords.txt
 .env
 
 # OS

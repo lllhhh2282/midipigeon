@@ -19,6 +19,26 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            // Signing material comes from the environment (CI secrets) or
+            // ~/.gradle/gradle.properties — never from the repo. When the
+            // variables are absent (e.g. F-Droid builds) release stays unsigned.
+            val ksPath = System.getenv("MP_KEYSTORE_PATH")
+                ?: providers.gradleProperty("midipigeon.keystorePath").orNull
+            val storePw = System.getenv("MP_STORE_PASSWORD")
+                ?: providers.gradleProperty("midipigeon.storePassword").orNull
+            val keyPw = System.getenv("MP_KEY_PASSWORD")
+                ?: providers.gradleProperty("midipigeon.keyPassword").orNull
+            if (ksPath != null && storePw != null && keyPw != null) {
+                storeFile = file(ksPath)
+                storePassword = storePw
+                keyAlias = System.getenv("MP_KEY_ALIAS") ?: "midipigeon"
+                keyPassword = keyPw
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -27,6 +47,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Sign only when the release signing material is present.
+            signingConfigs.findByName("release")?.takeIf {
+                it.storeFile != null && it.storePassword != null && it.keyPassword != null
+            }?.let { signingConfig = it }
         }
     }
 
