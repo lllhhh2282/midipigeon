@@ -749,7 +749,7 @@ main() {
     done
 
     echo "build_all: products installed to $JNILIBS"
-    "$NATIVE_DIR/check_align.sh" || exit 1
+    bash "$NATIVE_DIR/check_align.sh" || exit 1
 }
 
 mkdir -p "$BUILD_ROOT"
