@@ -22,22 +22,24 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential python3-pip ninja-build \
-            pkg-config cmake zip unzip
+            pkg-config cmake zip unzip patch
           pip3 install --break-system-packages meson packaging
 
-      - name: Install NDK r27
+      # Same proven pattern as build.yml: explicit sdkmanager path, licenses
+      # accepted first, and install output kept visible (a silent `> /dev/null`
+      # here once masked an instant sdkmanager failure).
+      - name: Install NDK r27 + cmake
         run: |
-          yes | sdkmanager --sdk_root=$ANDROID_SDK_ROOT \
-            "ndk;27.0.12077973" "cmake;3.22.1" > /dev/null
-          echo "ANDROID_NDK=$ANDROID_SDK_ROOT/ndk/27.0.12077973" >> "$GITHUB_ENV"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | $SDKMANAGER --licenses > /dev/null || true
+          $SDKMANAGER "ndk;27.0.12077973" "cmake;3.22.1" "platform-tools"
 
-      # build_all.sh was authored on a Windows/MSYS2 host; the vendored
-      # tools/ path self-heals only there. If the Linux path regresses,
-      # fix setup_tools() first (see native/BUILD_LOG.md).
+      # build_all.sh is host-portable (Windows Git Bash + Linux, see
+      # native/BUILD_LOG.md); this job is the Linux-side regression gate.
       - name: Cross-compile all ABIs
         run: bash native/build_all.sh
         env:
-          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
 
       - name: 16KB LOAD alignment check (contract E)
         run: python3 scripts/check-16k.py
