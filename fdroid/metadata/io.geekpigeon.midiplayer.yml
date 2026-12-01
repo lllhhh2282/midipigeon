@@ -1,0 +1,64 @@
+# Copyright (C) 2026 GeekPigeon
+#
+# F-Droid metadata draft for MIDIPigeon (io.geekpigeon.midiplayer).
+#
+# HOW TO SUBMIT:
+#   1. Fork https://gitlab.com/fdroid/fdroiddata
+#   2. Copy this file to metadata/io.geekpigeon.midiplayer.yml in your fork
+#   3. Open an MR (or an RFP issue first if you prefer maintainer review)
+#   4. The build recipe below is CI-validated on ubuntu-latest (GitHub Actions),
+#      including the full native cross-compile; F-Droid's build server needs:
+#        - network OFF at build time -> dependency tarballs are vendored in
+#          native/tarballs/ (sha256 in native/tarballs/SHA256SUMS.txt); the
+#          build script skips downloads when a tarball is present
+#        - cmake/ninja/pkg-config/meson from apt+pip (no SDK cmake needed;
+#          build_all.sh falls back to system cmake/ninja)
+#        - NDK r27 via the `ndk:` field
+#
+# TODO before/while submitting:
+#   - confirm the NDK version string F-Droid's server expects (r27 vs 27.0.12077973)
+#   - confirm the build server's Android SDK ships platform android-37.2 /
+#     build-tools 37.0.0 (compileSdk); if it lags, ask on the RFP issue
+#   - fastlane graphics: F-Droid requires metadata/android/*/images/icon.png (512x512)
+#     at minimum; currently only text metadata exists
+
+Categories:
+  - Multimedia
+License: GPL-3.0-or-later
+WebSite: https://github.com/lllhhh2282/midipigeon
+SourceCode: https://github.com/lllhhh2282/midipigeon
+IssueTracker: https://github.com/lllhhh2282/midipigeon/issues
+
+Summary: Modern MIDI file player with SoundFont synthesis
+Description: |-
+  MIDIPigeon is a modern, open-source MIDI file player built on FluidSynth.
+
+  Features: Material You design, SoundFont library management (SF2/SF3,
+  ships FluidR3Mono), SAF-based library browsing (folder/album/artist),
+  favorites/recents/ratings, pitch-preserving tempo and transpose, master
+  volume, live visualizers (piano-roll, spectrum, oscilloscope), offline
+  WAV/OGG export, USB/BLE MIDI input, virtual MIDI device, output routing,
+  media notification/headset controls/Android Auto/widget, and 16KB
+  page-size native libraries for current devices.
+
+  No accounts, no ads, no tracking.
+
+RepoType: git
+Repo: https://github.com/lllhhh2282/midipigeon
+
+Builds:
+  - versionName: 1.0.0
+    versionCode: 10000
+    commit: v1.0.0
+    timeout: 3600
+    sudo:
+      - apt-get update
+      - apt-get install -y build-essential python3-pip ninja-build pkg-config cmake zip unzip patch
+      - pip3 install --break-system-packages meson packaging
+    ndk: r27
+    gradle:
+      - yes
+    # Cross-compiles glib/libsndfile/ogg/vorbis/fluidsynth/oboe + the JNI
+    # bridge into app/src/main/jniLibs (16KB-aligned, verified by
+    # scripts/check-16k.py inside the script).
+    prebuild: bash native/build_all.sh
