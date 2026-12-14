@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Copyright (C) 2026 GeekPigeon -->
 <resources>
-    <style name="Theme.MidiPigeon" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@android:color/black</item>
+    <style name="Theme.MidiPigeon" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFF9F8FF</item>
     </style>
 </resources>

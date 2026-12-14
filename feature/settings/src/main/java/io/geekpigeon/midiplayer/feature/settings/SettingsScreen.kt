@@ -1,37 +1,53 @@
 // Copyright (C) 2026 GeekPigeon
 package io.geekpigeon.midiplayer.feature.settings
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Piano
 import androidx.compose.material.icons.filled.SyncAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -42,8 +58,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -53,17 +83,27 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dagger.hilt.android.EntryPointAccessors
 import io.geekpigeon.midiplayer.core.playback.PlaybackController
 import io.geekpigeon.midiplayer.core.synth.SynthEngine
+import io.geekpigeon.midiplayer.core.ui.components.ExpressiveGroupedRowSurface
+import io.geekpigeon.midiplayer.core.ui.components.ExpressiveSectionHeader
+import io.geekpigeon.midiplayer.core.ui.components.ExpressiveShapeAvatar
+import io.geekpigeon.midiplayer.core.ui.components.ExpressiveShapeKind
+import io.geekpigeon.midiplayer.core.ui.components.ExpressiveTonalBadge
+import io.geekpigeon.midiplayer.core.ui.theme.ExpressiveHaptic
+import io.geekpigeon.midiplayer.core.ui.theme.ExpressiveShapes
+import io.geekpigeon.midiplayer.core.ui.theme.MidiPigeonMotionSchemes
 import io.geekpigeon.midiplayer.core.ui.theme.MidiPigeonTheme
+import io.geekpigeon.midiplayer.core.ui.theme.MidiPigeonThemeDefaults
+import io.geekpigeon.midiplayer.core.ui.theme.predictiveBack
+import io.geekpigeon.midiplayer.core.ui.theme.rememberHaptics
+import io.geekpigeon.midiplayer.core.ui.theme.rememberPredictiveBackProgress
+import io.geekpigeon.midiplayer.core.ui.theme.rememberReducedMotion
+import io.geekpigeon.midiplayer.core.ui.theme.statePulse
 
 /**
  * 设置页（plan §8 页面5）：默认音色库（入口跳转音色库 Tab，当前生效回显）、
  * 「移调作用打击乐」开关（PlaybackController.setTransposePolicy）、
- * EQ 预设（内置预设表 → SynthEngine.setEq，当前生效高亮）、
+ * EQ 预设（10 段频响曲线预览 + 内置预设表 → SynthEngine.setEq）、
  * 关于（versionName + 开源许可证页）、debug 构建「运行诊断」入口。
- *
- * [onNavigateToSoundFonts] 由 :app 导航接线到音色库 Tab；
- * [playbackController] / [synthEngine] 可注入以便预览；默认经
- * [SettingsEntryPoint] 取应用级单例（同 SoundFontScreen 模式）。
  */
 @Composable
 fun SettingsScreen(
@@ -98,7 +138,6 @@ fun SettingsScreen(
     }
 
     var showLicenses by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = showLicenses) { showLicenses = false }
 
     val context = LocalContext.current
     SettingsScreenContent(
@@ -125,169 +164,618 @@ internal fun SettingsScreenContent(
     onLicensesBack: () -> Unit = {},
     onDiagnoseClick: () -> Unit = {},
 ) {
+    val backProgress = rememberPredictiveBackProgress(
+        enabled = showLicenses,
+        onBack = onLicensesBack,
+    )
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        stringResource(
-                            if (showLicenses) R.string.settings_licenses_title else R.string.settings_title,
-                        ),
-                    )
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (showLicenses) {
+                    Modifier.predictiveBack(backProgress.value)
+                } else {
+                    Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
                 },
-                navigationIcon = {
-                    if (showLicenses) {
+            ),
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            if (showLicenses) {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.settings_licenses_title)) },
+                    navigationIcon = {
                         IconButton(onClick = onLicensesBack) {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = stringResource(R.string.settings_back),
                             )
                         }
-                    }
-                },
-            )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                    ),
+                )
+            } else {
+                LargeTopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.settings_title),
+                            style = MidiPigeonThemeDefaults.expressiveType.headlineLargeEmphasized,
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
+                    scrollBehavior = scrollBehavior,
+                )
+            }
         },
     ) { padding ->
-        if (showLicenses) {
-            LicensesPage(licensesText = state.licensesText, padding = padding)
-        } else {
-            SettingsList(
-                state = state,
-                padding = padding,
-                onSoundFontClick = onSoundFontClick,
-                onTransposeDrumsChange = onTransposeDrumsChange,
-                onEqPresetClick = onEqPresetClick,
-                onLicensesClick = onLicensesClick,
-                onDiagnoseClick = onDiagnoseClick,
-            )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            if (showLicenses) {
+                LicensesPage(
+                    licensesText = state.licensesText,
+                    modifier = Modifier.widthIn(max = 760.dp),
+                )
+            } else {
+                SettingsList(
+                    state = state,
+                    onSoundFontClick = onSoundFontClick,
+                    onTransposeDrumsChange = onTransposeDrumsChange,
+                    onEqPresetClick = onEqPresetClick,
+                    onLicensesClick = onLicensesClick,
+                    onDiagnoseClick = onDiagnoseClick,
+                    modifier = Modifier.widthIn(max = 760.dp),
+                )
+            }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsList(
     state: SettingsUiState,
-    padding: PaddingValues,
     onSoundFontClick: () -> Unit,
     onTransposeDrumsChange: (Boolean) -> Unit,
     onEqPresetClick: (EqPreset) -> Unit,
     onLicensesClick: () -> Unit,
     onDiagnoseClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    LazyColumn(modifier = Modifier.padding(padding)) {
-        item { SettingsSectionHeader(stringResource(R.string.settings_section_soundfont)) }
+    val haptic = rememberHaptics()
+    val eqPresetLabel = stringResource(state.eqPreset.labelRes)
+    val aboutItemCount = if (state.diagnoseAvailable) 3 else 2
 
-        item {
-            ListItem(
-                leadingContent = { Icon(Icons.Filled.Piano, contentDescription = null) },
-                headlineContent = { Text(stringResource(R.string.settings_default_soundfont)) },
-                supportingContent = {
-                    Text(
-                        state.soundFontName
-                            ?: stringResource(R.string.settings_default_soundfont_auto),
-                    )
-                },
-                trailingContent = {
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                    )
-                },
-                modifier = Modifier.clickable(onClick = onSoundFontClick),
-            )
-        }
-
-        item { HorizontalDivider() }
-        item { SettingsSectionHeader(stringResource(R.string.settings_section_playback)) }
-
-        item {
-            ListItem(
-                leadingContent = { Icon(Icons.Filled.SyncAlt, contentDescription = null) },
-                headlineContent = { Text(stringResource(R.string.settings_transpose_drums)) },
-                supportingContent = {
-                    Text(stringResource(R.string.settings_transpose_drums_hint))
-                },
-                trailingContent = {
-                    Switch(
-                        checked = state.transposeDrums,
-                        onCheckedChange = null,
-                    )
-                },
-                modifier = Modifier.clickable { onTransposeDrumsChange(!state.transposeDrums) },
-            )
-        }
-
-        item { HorizontalDivider() }
-        item {
-            SettingsSectionHeader(
-                stringResource(R.string.settings_section_eq),
-                leadingIcon = {
-                    Icon(
-                        Icons.Filled.GraphicEq,
-                        contentDescription = null,
-                        modifier = Modifier.padding(end = 8.dp),
-                    )
-                },
-            )
-        }
-
-        EqPreset.entries.forEach { preset ->
-            item {
-                val selected = preset == state.eqPreset
-                ListItem(
-                    headlineContent = { Text(stringResource(preset.labelRes)) },
-                    trailingContent = {
-                        RadioButton(selected = selected, onClick = null)
-                    },
-                    modifier = Modifier.selectable(
-                        selected = selected,
-                        onClick = { onEqPresetClick(preset) },
-                    ),
-                )
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        // Pattern 7 hero summary card
+        item(key = "hero") {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shape = ExpressiveShapes.extraLarge,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    ExpressiveShapeAvatar(
+                        shape = ExpressiveShapeKind.Clover4,
+                        size = 54.dp,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MusicNote,
+                            contentDescription = null,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_brand_name),
+                                style = MidiPigeonThemeDefaults.expressiveType.titleLargeEmphasized,
+                            )
+                            state.versionName?.let { ver ->
+                                ExpressiveTonalBadge(
+                                    text = "v$ver",
+                                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            ExpressiveTonalBadge(
+                                text = state.soundFontName
+                                    ?: stringResource(R.string.settings_default_soundfont_auto),
+                                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            ExpressiveTonalBadge(
+                                text = eqPresetLabel,
+                                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+                }
             }
         }
 
-        item { HorizontalDivider() }
-        item { SettingsSectionHeader(stringResource(R.string.settings_section_about)) }
-
-        item {
-            ListItem(
-                leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
-                headlineContent = { Text(stringResource(R.string.settings_version)) },
-                supportingContent = {
-                    Text(state.versionName ?: stringResource(R.string.settings_version_unknown))
-                },
-            )
-        }
-
-        item {
-            ListItem(
-                leadingContent = { Icon(Icons.Filled.Article, contentDescription = null) },
-                headlineContent = { Text(stringResource(R.string.settings_licenses)) },
-                trailingContent = {
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
+        // 音色库分组
+        item(key = "section_soundfont") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ExpressiveSectionHeader(title = stringResource(R.string.settings_section_soundfont))
+                ExpressiveGroupedRowSurface(
+                    index = 0,
+                    count = 1,
+                    onClick = {
+                        haptic(ExpressiveHaptic.Tap)
+                        onSoundFontClick()
+                    },
+                ) {
+                    SettingsNavigationRowContent(
+                        icon = Icons.Filled.Piano,
+                        iconShape = ExpressiveShapeKind.Cookie9,
+                        title = stringResource(R.string.settings_default_soundfont),
+                        subtitle = state.soundFontName
+                            ?: stringResource(R.string.settings_default_soundfont_auto),
                     )
-                },
-                modifier = Modifier.clickable(onClick = onLicensesClick),
-            )
+                }
+            }
         }
 
-        if (state.diagnoseAvailable) {
-            item {
-                ListItem(
-                    leadingContent = {
-                        Icon(Icons.Filled.BugReport, contentDescription = null)
+        // 播放分组
+        item(key = "section_playback") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ExpressiveSectionHeader(title = stringResource(R.string.settings_section_playback))
+                ExpressiveGroupedRowSurface(
+                    index = 0,
+                    count = 1,
+                    onClick = {
+                        haptic(ExpressiveHaptic.Tap)
+                        onTransposeDrumsChange(!state.transposeDrums)
                     },
-                    headlineContent = { Text(stringResource(R.string.settings_diagnose)) },
-                    trailingContent = {
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
+                    modifier = Modifier.statePulse(state.transposeDrums, squash = 0.985f),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        ExpressiveShapeAvatar(
+                            shape = ExpressiveShapeKind.Pebble,
+                            size = 42.dp,
+                            containerColor = if (state.transposeDrums) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            contentColor = if (state.transposeDrums) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SyncAlt,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_transpose_drums),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_transpose_drums_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = state.transposeDrums,
+                            onCheckedChange = null,
+                            thumbContent = if (state.transposeDrums) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(SwitchDefaults.IconSize),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                         )
-                    },
-                    modifier = Modifier.clickable(onClick = onDiagnoseClick),
+                    }
+                }
+            }
+        }
+
+        // EQ 预设分组（实时 10 段均衡器曲线 + 可选药丸预设组）
+        item(key = "section_eq") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ExpressiveSectionHeader(
+                    title = stringResource(R.string.settings_section_eq),
+                    leadingIcon = Icons.Filled.GraphicEq,
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = ExpressiveShapes.extraLarge,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_eq_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            ExpressiveTonalBadge(
+                                text = eqPresetLabel,
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+
+                        EqCurvePreview(
+                            preset = state.eqPreset,
+                            contentDescription = stringResource(
+                                R.string.settings_eq_curve_description,
+                                eqPresetLabel,
+                            ),
+                        )
+
+                        FlowRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectableGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            EqPreset.entries.forEach { preset ->
+                                val selected = preset == state.eqPreset
+                                EqPresetPill(
+                                    label = stringResource(preset.labelRes),
+                                    selected = selected,
+                                    onClick = {
+                                        haptic(ExpressiveHaptic.Tap)
+                                        onEqPresetClick(preset)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 关于分组（无分割线，2dp 分组卡片栈）
+        item(key = "section_about") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ExpressiveSectionHeader(title = stringResource(R.string.settings_section_about))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    ExpressiveGroupedRowSurface(index = 0, count = aboutItemCount) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            ExpressiveShapeAvatar(
+                                shape = ExpressiveShapeKind.Circle,
+                                size = 42.dp,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Info,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.settings_version),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            ExpressiveTonalBadge(
+                                text = state.versionName
+                                    ?: stringResource(R.string.settings_version_unknown),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    ExpressiveGroupedRowSurface(
+                        index = 1,
+                        count = aboutItemCount,
+                        onClick = {
+                            haptic(ExpressiveHaptic.Tap)
+                            onLicensesClick()
+                        },
+                    ) {
+                        SettingsNavigationRowContent(
+                            icon = Icons.AutoMirrored.Filled.Article,
+                            iconShape = ExpressiveShapeKind.Arch,
+                            title = stringResource(R.string.settings_licenses),
+                            subtitle = stringResource(R.string.settings_licenses_hint),
+                        )
+                    }
+
+                    if (state.diagnoseAvailable) {
+                        ExpressiveGroupedRowSurface(
+                            index = 2,
+                            count = aboutItemCount,
+                            onClick = {
+                                haptic(ExpressiveHaptic.Tap)
+                                onDiagnoseClick()
+                            },
+                        ) {
+                            SettingsNavigationRowContent(
+                                icon = Icons.Filled.BugReport,
+                                iconShape = ExpressiveShapeKind.Gem,
+                                title = stringResource(R.string.settings_diagnose),
+                                subtitle = stringResource(R.string.settings_diagnose_hint),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsNavigationRowContent(
+    icon: ImageVector,
+    iconShape: ExpressiveShapeKind,
+    title: String,
+    subtitle: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        ExpressiveShapeAvatar(
+            shape = iconShape,
+            size = 42.dp,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.primary,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun EqPresetPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val standardMotion = remember { MidiPigeonMotionSchemes.standard() }
+    val bg by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = standardMotion.defaultEffectsSpec(),
+        label = "eqPillBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = standardMotion.defaultEffectsSpec(),
+        label = "eqPillFg",
+    )
+    Surface(
+        color = bg,
+        contentColor = fg,
+        shape = CircleShape,
+        modifier = Modifier
+            .clip(CircleShape)
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onClick,
+            ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Text(
+                text = label,
+                style = if (selected) {
+                    MidiPigeonThemeDefaults.expressiveType.labelLargeEmphasized
+                } else {
+                    MaterialTheme.typography.labelLarge
+                },
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** 10 段 EQ 响应曲线平滑预览：切换预设时使用标准弹簧（无多余过冲）平滑插值。 */
+@Composable
+private fun EqCurvePreview(
+    preset: EqPreset,
+    contentDescription: String,
+) {
+    val standardMotion = remember { MidiPigeonMotionSchemes.standard() }
+    val reduced = rememberReducedMotion()
+    val rawBands = remember(preset) { preset.bands }
+    val animatedBands = List(rawBands.size) { index ->
+        if (reduced) {
+            rawBands[index]
+        } else {
+            animateFloatAsState(
+                targetValue = rawBands[index],
+                animationSpec = standardMotion.defaultSpatialSpec(),
+                label = "eqBand$index",
+            ).value
+        }
+    }
+
+    val lineColor = MaterialTheme.colorScheme.primary
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val stageColor = MaterialTheme.colorScheme.surfaceContainerHigh
+
+    Surface(
+        color = stageColor,
+        shape = ExpressiveShapes.largeIncreased,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(92.dp)
+            .semantics { this.contentDescription = contentDescription },
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            val w = size.width
+            val h = size.height
+            if (w <= 0f || h <= 0f) return@Canvas
+            val midY = h / 2f
+
+            // 0 dB 参考中线与频段竖点线
+            drawLine(
+                color = gridColor.copy(alpha = 0.65f),
+                start = Offset(0f, midY),
+                end = Offset(w, midY),
+                strokeWidth = 1.dp.toPx(),
+            )
+            val count = animatedBands.size
+            val pts = List(count) { i ->
+                val x = if (count > 1) w * i / (count - 1) else w / 2f
+                val norm = (animatedBands[i] / 10f).coerceIn(-1f, 1f)
+                val y = midY - norm * (h * 0.42f)
+                Offset(x, y)
+            }
+
+            val curvePath = Path().apply {
+                moveTo(pts.first().x, pts.first().y)
+                for (i in 0 until pts.lastIndex) {
+                    val p0 = pts[i]
+                    val p1 = pts[i + 1]
+                    val midX = (p0.x + p1.x) / 2f
+                    cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+                }
+            }
+            val fillPath = Path().apply {
+                addPath(curvePath)
+                lineTo(pts.last().x, midY)
+                lineTo(pts.first().x, midY)
+                close()
+            }
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(lineColor.copy(alpha = 0.24f), lineColor.copy(alpha = 0.04f)),
+                ),
+            )
+            drawPath(
+                path = curvePath,
+                color = lineColor,
+                style = Stroke(
+                    width = 2.5.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+            )
+            pts.forEach { p ->
+                drawCircle(
+                    color = lineColor,
+                    radius = 3.dp.toPx(),
+                    center = p,
                 )
             }
         }
@@ -295,52 +783,66 @@ private fun SettingsList(
 }
 
 @Composable
-private fun LicensesPage(licensesText: String?, padding: PaddingValues) {
+private fun LicensesPage(
+    licensesText: String?,
+    modifier: Modifier = Modifier,
+) {
     Column(
-        modifier = Modifier
-            .padding(padding)
+        modifier = modifier
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        // 文本随 NOTICE 更新，包 SelectionContainer 使许可证文本可复制
-        SelectionContainer {
-            Text(
-                text = licensesText.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-            )
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = ExpressiveShapes.extraLarge,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            // 文本随 NOTICE 更新，包 SelectionContainer 使许可证文本可复制
+            SelectionContainer {
+                Text(
+                    text = licensesText.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
         }
-    }
-}
-
-@Composable
-private fun SettingsSectionHeader(
-    text: String,
-    leadingIcon: (@Composable () -> Unit)? = null,
-) {
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            leadingIcon?.invoke()
-            Text(
-                text = text,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
+        Spacer(Modifier.height(20.dp))
     }
 }
 
 @Preview(showBackground = true)
 @Composable
-private fun SettingsScreenPreview() {
-    MidiPigeonTheme {
+private fun SettingsScreenLightPreview() {
+    MidiPigeonTheme(darkTheme = false, dynamicColor = false) {
         SettingsScreenContent(
             state = SettingsUiState(
                 soundFontName = "FluidR3Mono_GM.sf3",
-                transposeDrums = false,
+                transposeDrums = true,
                 eqPreset = EqPreset.BASS_BOOST,
-                versionName = "0.1.0",
+                versionName = "1.0.0",
                 licensesText = "MIDIPigeon\n==========\n",
                 diagnoseAvailable = true,
+            ),
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SettingsScreenDarkPreview() {
+    MidiPigeonTheme(darkTheme = true, dynamicColor = false) {
+        SettingsScreenContent(
+            state = SettingsUiState(
+                soundFontName = "GeneralUser GS.sf2",
+                transposeDrums = false,
+                eqPreset = EqPreset.CLASSICAL,
+                versionName = "1.0.0",
+                licensesText = "MIDIPigeon\n==========\n",
+                diagnoseAvailable = false,
             ),
         )
     }

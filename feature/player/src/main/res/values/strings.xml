@@ -9,7 +9,7 @@
     <string name="player_queue">播放列表</string>
     <string name="player_queue_empty">队列是空的</string>
     <string name="player_export">导出为音频</string>
-    <string name="player_export_choose_format">选择导出格式（后台导出，完成后通知）</string>
+    <string name="player_export_choose_format">选择导出格式，后台渲染完成后会通过通知提醒</string>
     <string name="player_previous">上一首</string>
     <string name="player_next">下一首</string>
     <string name="player_tab_piano_roll">瀑布</string>
@@ -24,4 +24,21 @@
     <string name="player_transpose_value">%1$+d 半音</string>
     <string name="player_transpose_down">降半音</string>
     <string name="player_transpose_up">升半音</string>
+
+    <!-- M3E labels & accessibility -->
+    <string name="player_status_playing">正在播放</string>
+    <string name="player_status_paused">已暂停</string>
+    <string name="player_status_idle">等待播放</string>
+    <string name="player_seek_description">播放进度</string>
+    <string name="player_seek_state">当前 %1$s，总计 %2$s</string>
+    <string name="player_tempo_down">降低速度</string>
+    <string name="player_tempo_up">加快速度</string>
+    <string name="player_tempo_reset">重置速度</string>
+    <string name="player_transpose_reset">重置移调</string>
+    <string name="player_queue_eyebrow">播放队列</string>
+    <string name="player_queue_count">%1$d 首</string>
+    <string name="player_export_eyebrow">音频导出</string>
+    <string name="player_export_wav_desc">无损 PCM 波形，保真度最高</string>
+    <string name="player_export_ogg_desc">高压缩 Vorbis 音频，体积小巧</string>
+    <string name="player_close">关闭</string>
 </resources>

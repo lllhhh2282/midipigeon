@@ -76,7 +76,9 @@ class MidiPigeonWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = widgetController(context).state.first()
-        val tint = if (isNight(context)) NightContent else DayContent
+        val isNightMode = isNight(context)
+        val tint = if (isNightMode) NightContent else DayContent
+        val accentTint = if (isNightMode) NightAccent else DayAccent
         val view = WidgetView(
             title = displayTitle(snapshot.currentSongUri),
             isPlaying = snapshot.status == PlaybackStatus.PLAYING,
@@ -87,7 +89,7 @@ class MidiPigeonWidget : GlanceAppWidget() {
                 } else {
                     android.R.drawable.ic_media_play
                 },
-                tint,
+                accentTint,
             ),
             nextIcon = context.tintedIcon(android.R.drawable.ic_media_next, tint),
             contentColor = ColorProvider(tint),
@@ -104,7 +106,7 @@ class MidiPigeonWidget : GlanceAppWidget() {
                     // day/night 双参工厂在 androidx.glance.color（unit 包只有单色工厂）
                     androidx.glance.color.ColorProvider(DayBackground, NightBackground),
                 )
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -172,9 +174,11 @@ class MidiPigeonWidget : GlanceAppWidget() {
     }
 
     private companion object {
-        val DayBackground = Color(0xFFF7F2FA)
-        val NightBackground = Color(0xFF1D1B20)
-        val DayContent = Color(0xFF1D1B20)
-        val NightContent = Color(0xFFE6E0E9)
+        val DayBackground = Color(0xFFF2F1FA)
+        val NightBackground = Color(0xFF191B24)
+        val DayContent = Color(0xFF191B24)
+        val NightContent = Color(0xFFE5E5F0)
+        val DayAccent = Color(0xFF3653A5)
+        val NightAccent = Color(0xFFB2C5FF)
     }
 }

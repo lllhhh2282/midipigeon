@@ -54,4 +54,13 @@
     <string name="library_back">返回</string>
     <string name="library_key_major">大调</string>
     <string name="library_key_minor">小调</string>
+
+    <!-- M3E labels & accessibility -->
+    <string name="library_count_subtitle">%1$d 首曲目</string>
+    <string name="library_clear_filter">清除筛选</string>
+    <string name="library_detail_rating_star">评为 %1$d 星</string>
+    <string name="library_detail_rating_value">%1$d/5</string>
+    <string name="library_detail_section_info">乐曲与文件信息</string>
+    <string name="library_group_expand">展开分组</string>
+    <string name="library_group_collapse">收起分组</string>
 </resources>

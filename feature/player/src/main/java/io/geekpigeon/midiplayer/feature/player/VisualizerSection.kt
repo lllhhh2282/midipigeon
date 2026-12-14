@@ -2,17 +2,21 @@
 package io.geekpigeon.midiplayer.feature.player
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,17 +31,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.geekpigeon.midiplayer.core.midi.MidiEvent
 import io.geekpigeon.midiplayer.core.synth.PcmBlock
+import io.geekpigeon.midiplayer.core.ui.components.ExpressiveConnectedButtonGroup
+import io.geekpigeon.midiplayer.core.ui.components.ExpressiveShapeAvatar
+import io.geekpigeon.midiplayer.core.ui.components.ExpressiveShapeKind
+import io.geekpigeon.midiplayer.core.ui.theme.ExpressiveShapes
 import io.geekpigeon.midiplayer.feature.player.visualizer.DRUM_CHANNEL
 import io.geekpigeon.midiplayer.feature.player.visualizer.NoteBar
 import io.geekpigeon.midiplayer.feature.player.visualizer.SpectrumAnalyzer
@@ -47,8 +60,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 
-/** 可视化内容区高度（Tab 内容共用）。 */
-private val VISUALIZER_HEIGHT = 280.dp
+/** 可视化内容区默认高度（Tab 内容共用）。 */
+private val DEFAULT_VISUALIZER_HEIGHT = 264.dp
 
 /** Piano Roll：播放线上方的可视未来窗与下方拖尾。 */
 private const val PIANO_ROLL_FUTURE_MS = 5_000L
@@ -61,8 +74,8 @@ private const val NOTE_BUCKET_MS = 1_000L
 private const val OSCILLOSCOPE_WINDOW = 8192
 
 /**
- * 播放页可视化区（plan §8）：Tab 骨架在 T1.4 已建，本组件（T3.4）填充内容。
- * 只 compose 选中 Tab 的分支——未选中视图的 flow 订阅随组合退出而取消（电量友好）。
+ * 播放页可视化区（plan §8）：M3E 互联切换按钮组 + tonal `shape-xl` 舞台容器。
+ * 只 compose 选中模式的分支——未选中视图的 flow 订阅随组合退出而取消（电量友好）。
  */
 @Composable
 internal fun VisualizerSection(
@@ -71,6 +84,8 @@ internal fun VisualizerSection(
     isPlaying: Boolean,
     tempoScale: Float,
     pcmFeed: Flow<PcmBlock>,
+    modifier: Modifier = Modifier,
+    stageHeight: Dp = DEFAULT_VISUALIZER_HEIGHT,
 ) {
     val tabs = listOf(
         stringResource(R.string.player_tab_piano_roll),
@@ -81,47 +96,75 @@ internal fun VisualizerSection(
     var selectedTabRaw by rememberSaveable { mutableIntStateOf(0) }
     val selectedTab = selectedTabRaw.coerceIn(0, tabs.lastIndex)
 
-    Column {
-        TabRow(selectedTabIndex = selectedTab) {
-            tabs.forEachIndexed { index, label ->
-                Tab(
-                    selected = selectedTab == index,
-                    onClick = { selectedTabRaw = index },
-                    text = { Text(label, maxLines = 1) },
-                )
-            }
-        }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ExpressiveConnectedButtonGroup(
+            options = tabs,
+            selectedIndex = selectedTab,
+            onSelect = { selectedTabRaw = it },
+        )
         when (selectedTab) {
-            0 -> PianoRollView(events, positionMs, isPlaying, tempoScale)
-            1 -> SpectrumView(pcmFeed)
-            else -> OscilloscopeView(pcmFeed)
+            0 -> PianoRollView(events, positionMs, isPlaying, tempoScale, stageHeight)
+            1 -> SpectrumView(pcmFeed, stageHeight)
+            else -> OscilloscopeView(pcmFeed, stageHeight)
         }
     }
 }
 
-/** 视图共用的圆角底衬容器。 */
+/** 视图共用的 M3E `shape-xl` 톤容器（无边框线条，以表面色阶区分层级）。 */
 @Composable
-internal fun VisualizerSurface(content: @Composable BoxScope.() -> Unit) {
-    Box(
+internal fun VisualizerSurface(
+    stageHeight: Dp = DEFAULT_VISUALIZER_HEIGHT,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = ExpressiveShapes.extraLarge,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 12.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .height(VISUALIZER_HEIGHT),
-        contentAlignment = Alignment.Center,
-        content = content,
-    )
+            .height(stageHeight),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            content = content,
+        )
+    }
 }
 
 @Composable
-private fun VisualizerEmptyState(message: String) {
-    VisualizerSurface {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+private fun VisualizerEmptyState(
+    message: String,
+    icon: ImageVector,
+    stageHeight: Dp,
+) {
+    VisualizerSurface(stageHeight = stageHeight) {
+        Column(
+            modifier = Modifier.padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ExpressiveShapeAvatar(
+                shape = ExpressiveShapeKind.Clover4,
+                size = 56.dp,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -136,9 +179,14 @@ private fun PianoRollView(
     positionMs: Long,
     isPlaying: Boolean,
     tempoScale: Float,
+    stageHeight: Dp,
 ) {
     if (events.isEmpty()) {
-        VisualizerEmptyState(stringResource(R.string.player_visualizer_empty_events))
+        VisualizerEmptyState(
+            message = stringResource(R.string.player_visualizer_empty_events),
+            icon = Icons.Filled.MusicNote,
+            stageHeight = stageHeight,
+        )
         return
     }
 
@@ -162,9 +210,10 @@ private fun PianoRollView(
         }
     }
 
-    val noteColor = MaterialTheme.colorScheme.primary
+    val playheadColor = MaterialTheme.colorScheme.primary
+    val gridColor = MaterialTheme.colorScheme.onSurfaceVariant
     val drumColorHue = 28f
-    VisualizerSurface {
+    VisualizerSurface(stageHeight = stageHeight) {
         Canvas(modifier = Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
@@ -179,7 +228,7 @@ private fun PianoRollView(
             for (octave in 0..10) {
                 val x = octave * 12 * noteWidth
                 drawLine(
-                    color = noteColor.copy(alpha = 0.08f),
+                    color = gridColor.copy(alpha = 0.09f),
                     start = Offset(x, 0f),
                     end = Offset(x, h),
                     strokeWidth = 1f,
@@ -192,7 +241,7 @@ private fun PianoRollView(
             while (t <= posMs + PIANO_ROLL_FUTURE_MS) {
                 val y = yOf(t)
                 drawLine(
-                    color = noteColor.copy(alpha = 0.05f),
+                    color = gridColor.copy(alpha = 0.06f),
                     start = Offset(0f, y),
                     end = Offset(w, y),
                     strokeWidth = 1f,
@@ -216,23 +265,24 @@ private fun PianoRollView(
                     1f
                 }
                 val hue = if (bar.channel == DRUM_CHANNEL) drumColorHue else (bar.channel * 47) % 360f
-                val light = (0.34f + 0.42f * bar.velocity / 127f + if (active) 0.22f else 0f).coerceAtMost(0.92f)
-                val alpha = if (active) 1f else 0.30f + 0.55f * proximity
+                val light = (0.36f + 0.40f * bar.velocity / 127f + if (active) 0.20f else 0f).coerceAtMost(0.92f)
+                val alpha = if (active) 1f else 0.34f + 0.56f * proximity
                 val x = bar.note * noteWidth
                 drawRoundRect(
-                    color = Color.hsl(hue, 0.72f, light, alpha),
+                    color = Color.hsl(hue, 0.70f, light, alpha),
                     topLeft = Offset(x + noteWidth * 0.08f, top),
                     size = Size(noteWidth * 0.84f, bottom - top),
-                    cornerRadius = CornerRadius(noteWidth * 0.3f),
+                    cornerRadius = CornerRadius(noteWidth * 0.4f),
                 )
             }
 
-            // 播放位置线
-            drawLine(
-                color = noteColor,
-                start = Offset(0f, playheadY),
-                end = Offset(w, playheadY),
-                strokeWidth = 3f,
+            // 播放位置线（圆角胶囊线）
+            val lineH = 3.dp.toPx()
+            drawRoundRect(
+                color = playheadColor,
+                topLeft = Offset(0f, playheadY - lineH / 2f),
+                size = Size(w, lineH),
+                cornerRadius = CornerRadius(lineH / 2f),
             )
         }
     }
@@ -294,11 +344,11 @@ private class PositionSmoother {
 }
 
 /**
- * (b) 频谱：pcmFeed 交错立体声 → [SpectrumAnalyzer]（基-2 FFT）→ 对数分档柱状。
- * 仅在选中本 Tab 时（组合中存在）才订阅 pcmFeed。
+ * (b) 频谱：pcmFeed 交错立体声 → [SpectrumAnalyzer]（基-2 FFT）→ 对数分档圆角柱状。
+ * 仅在选中本模式时（组合中存在）才订阅 pcmFeed。
  */
 @Composable
-private fun SpectrumView(pcmFeed: Flow<PcmBlock>) {
+private fun SpectrumView(pcmFeed: Flow<PcmBlock>, stageHeight: Dp) {
     val analyzer = remember { SpectrumAnalyzer() }
     var bars by remember { mutableStateOf<FloatArray?>(null) }
     LaunchedEffect(pcmFeed) {
@@ -308,44 +358,58 @@ private fun SpectrumView(pcmFeed: Flow<PcmBlock>) {
     }
     val spectrum = bars
     if (spectrum == null) {
-        VisualizerEmptyState(stringResource(R.string.player_visualizer_empty_pcm))
+        VisualizerEmptyState(
+            message = stringResource(R.string.player_visualizer_empty_pcm),
+            icon = Icons.Filled.GraphicEq,
+            stageHeight = stageHeight,
+        )
         return
     }
 
-    val barColor = MaterialTheme.colorScheme.primary
-    VisualizerSurface {
-        Canvas(modifier = Modifier.matchParentSize()) {
+    val lowColor = MaterialTheme.colorScheme.primary
+    val highColor = MaterialTheme.colorScheme.tertiary
+    val baseColor = MaterialTheme.colorScheme.outlineVariant
+    VisualizerSurface(stageHeight = stageHeight) {
+        Canvas(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+        ) {
             val w = size.width
             val h = size.height
             if (w <= 0f || h <= 0f) return@Canvas
             val count = spectrum.size
             val barWidth = w / count
-            val gap = barWidth * 0.25f
+            val gap = barWidth * 0.28f
+            val minH = 4.dp.toPx()
             for (i in 0 until count) {
-                val v = spectrum[i]
-                val bh = v * h
+                val v = spectrum[i].coerceIn(0f, 1f)
+                val bh = (v * h).coerceAtLeast(minH)
+                val freqT = if (count > 1) i.toFloat() / (count - 1) else 0f
+                val barTint = lerp(lowColor, highColor, freqT * 0.65f)
+                val radius = (barWidth - gap) / 2f
                 drawRoundRect(
-                    color = barColor.copy(alpha = 0.35f + 0.65f * v),
-                    topLeft = Offset(i * barWidth + gap / 2, h - bh),
+                    color = barTint.copy(alpha = 0.35f + 0.65f * v),
+                    topLeft = Offset(i * barWidth + gap / 2f, h - bh),
                     size = Size(barWidth - gap, bh),
-                    cornerRadius = CornerRadius(gap, gap),
+                    cornerRadius = CornerRadius(radius, radius),
                 )
             }
             drawLine(
-                color = barColor.copy(alpha = 0.4f),
+                color = baseColor.copy(alpha = 0.5f),
                 start = Offset(0f, h),
                 end = Offset(w, h),
-                strokeWidth = 2f,
+                strokeWidth = 1.5.dp.toPx(),
             )
         }
     }
 }
 
 /**
- * (c) 示波器：pcmFeed 最近 [OSCILLOSCOPE_WINDOW] 个单声道采样点的折线，Y 轴自动增益。
+ * (c) 示波器：pcmFeed 最近 [OSCILLOSCOPE_WINDOW] 个单声道采样点的圆滑折线，Y 轴自动增益。
  */
 @Composable
-private fun OscilloscopeView(pcmFeed: Flow<PcmBlock>) {
+private fun OscilloscopeView(pcmFeed: Flow<PcmBlock>, stageHeight: Dp) {
     val window = remember { OscilloscopeWindow(OSCILLOSCOPE_WINDOW) }
     var snapshot by remember { mutableStateOf<OscilloscopeSnapshot?>(null) }
     LaunchedEffect(pcmFeed) {
@@ -355,24 +419,33 @@ private fun OscilloscopeView(pcmFeed: Flow<PcmBlock>) {
     }
     val snap = snapshot
     if (snap == null) {
-        VisualizerEmptyState(stringResource(R.string.player_visualizer_empty_pcm))
+        VisualizerEmptyState(
+            message = stringResource(R.string.player_visualizer_empty_pcm),
+            icon = Icons.AutoMirrored.Filled.ShowChart,
+            stageHeight = stageHeight,
+        )
         return
     }
 
     val lineColor = MaterialTheme.colorScheme.primary
-    VisualizerSurface {
-        Canvas(modifier = Modifier.matchParentSize()) {
+    val axisColor = MaterialTheme.colorScheme.outlineVariant
+    VisualizerSurface(stageHeight = stageHeight) {
+        Canvas(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+        ) {
             val w = size.width
             val h = size.height
             if (w <= 0f || h <= 0f) return@Canvas
-            val centerY = h / 2
+            val centerY = h / 2f
             val gain = (snap.maxAbs * 1.15f).coerceAtLeast(0.02f)
 
             drawLine(
-                color = lineColor.copy(alpha = 0.15f),
+                color = axisColor.copy(alpha = 0.5f),
                 start = Offset(0f, centerY),
                 end = Offset(w, centerY),
-                strokeWidth = 1f,
+                strokeWidth = 1.dp.toPx(),
             )
 
             val data = snap.samples
@@ -393,7 +466,7 @@ private fun OscilloscopeView(pcmFeed: Flow<PcmBlock>) {
                         best = data[k]
                     }
                 }
-                val y = centerY - (best / gain) * centerY * 0.92f
+                val y = centerY - (best / gain) * centerY * 0.90f
                 if (first) {
                     path.moveTo(x, y)
                     first = false
@@ -403,7 +476,15 @@ private fun OscilloscopeView(pcmFeed: Flow<PcmBlock>) {
                 x += w * step / n
                 i = next
             }
-            drawPath(path, lineColor, style = Stroke(width = 2f))
+            drawPath(
+                path = path,
+                color = lineColor,
+                style = Stroke(
+                    width = 2.5.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+            )
         }
     }
 }

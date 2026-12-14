@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 GeekPigeon -->
+<resources>
+    <style name="Theme.MidiPigeon" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF11121A</item>
+    </style>
+</resources>

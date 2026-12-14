@@ -22,4 +22,11 @@
     <string name="eq_preset_classical">古典</string>
     <string name="eq_preset_bass_boost">低音增强</string>
     <string name="eq_preset_vocal">人声</string>
+
+    <!-- M3E labels & accessibility -->
+    <string name="settings_brand_name">MIDIPigeon</string>
+    <string name="settings_eq_hint">10 段参量均衡器 · 31 Hz – 16 kHz</string>
+    <string name="settings_eq_curve_description">当前均衡器预设：%1$s</string>
+    <string name="settings_licenses_hint">第三方组件与捆绑音色库许可声明</string>
+    <string name="settings_diagnose_hint">检查 FluidSynth 引擎与音频输出管线</string>
 </resources>

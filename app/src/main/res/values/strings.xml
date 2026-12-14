@@ -8,4 +8,6 @@
     <string name="nav_library">曲库</string>
     <string name="nav_soundfont">音色库</string>
     <string name="nav_settings">设置</string>
+    <string name="nav_rail_expand">展开导航栏</string>
+    <string name="nav_rail_collapse">收起导航栏</string>
 </resources>
