@@ -53,6 +53,8 @@ jobs:
     # tags (and manually). The jniLibs are gitignored, so the native build must
     # happen here before assembleRelease.
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -66,7 +68,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential python3-pip ninja-build \
-            pkg-config cmake zip unzip
+            pkg-config cmake zip unzip patch
           pip3 install --break-system-packages meson packaging
 
       - name: Install Android SDK packages
@@ -106,3 +108,18 @@ jobs:
           name: app-release-signed
           path: app/build/outputs/apk/release/app-release.apk
           retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          APK="app/build/outputs/apk/release/app-release.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" \
+              --title "$TAG" \
+              --generate-notes
+          fi

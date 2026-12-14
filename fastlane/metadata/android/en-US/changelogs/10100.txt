@@ -1,0 +1,7 @@
+1.1.0 — Material 3 Expressive UI refresh
+
+- Refactored all screens with Material 3 Expressive (M3E) design tokens, tonal containment, spring motion, and morphable shape avatars
+- Adaptive navigation shell: ShortNavigationBar on phones and expandable WideNavigationRail on tablets/wide screens
+- Player screen: wavy live seek bar, circle-to-squircle play/pause morph, connected visualizer switcher, DigitRoll audio controls, two-pane wide layout, and modal bottom sheets for queue & export
+- Library & detail: collapsing large top bar, connected view switcher, dividerless grouped cards, rating burst badge, and predictive back
+- SoundFont & settings: active SoundFont hero card, delete confirmation dialog, collapsing extended FAB, grouped settings, live 10-band EQ curve preview, and predictive back for licenses
