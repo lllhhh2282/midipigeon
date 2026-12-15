@@ -3,9 +3,11 @@ package io.geekpigeon.midiplayer.widget
 
 import android.content.Context
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import io.geekpigeon.midiplayer.core.data.DisplayPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -39,9 +41,12 @@ object WidgetStateObserver {
         val app = context.applicationContext
         val controller = widgetController(app)
         scope.launch {
-            controller.state
-                // 曲名/按钮态只由这两个字段派生；positionMs 等高频字段不触发刷新
-                .map { it.status to it.currentSongUri }
+            combine(
+                controller.state.map { it.status to it.currentSongUri }.distinctUntilChanged(),
+                DisplayPrefs.observeShowFilename(app),
+            ) { statusAndUri, showFilename ->
+                Triple(statusAndUri.first, statusAndUri.second, showFilename)
+            }
                 .distinctUntilChanged()
                 .collect { pushUpdate(app) }
         }

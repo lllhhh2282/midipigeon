@@ -98,6 +98,7 @@ import io.geekpigeon.midiplayer.core.data.saf.SafTreePermission
 import io.geekpigeon.midiplayer.core.model.MidiFileFormat
 import io.geekpigeon.midiplayer.core.model.Playlist
 import io.geekpigeon.midiplayer.core.model.Song
+import io.geekpigeon.midiplayer.core.model.SongDisplayName
 import io.geekpigeon.midiplayer.core.ui.components.ExpressiveConnectedButtonGroup
 import io.geekpigeon.midiplayer.core.ui.components.ExpressiveEmptyState
 import io.geekpigeon.midiplayer.core.ui.components.ExpressiveGroupedRowSurface
@@ -972,11 +973,11 @@ private fun PlaylistList(
                                 )
                                 playlist.songUris.forEachIndexed { idx, uri ->
                                     val song = songsByUri[uri]
-                                    val title = when {
-                                        song != null && showFilename -> songFilename(song)
-                                        song != null -> song.title
-                                        else -> folderDisplayName(uri)
-                                    }
+                                    val title = SongDisplayName.resolve(
+                                        uri = uri,
+                                        songTitle = song?.title,
+                                        showFilename = showFilename,
+                                    )
                                     ExpressiveGroupedRowSurface(
                                         index = idx,
                                         count = playlist.songUris.size,

@@ -16,10 +16,13 @@ import com.google.common.util.concurrent.ListenableFuture
 import io.geekpigeon.midiplayer.core.model.PlaybackState
 import io.geekpigeon.midiplayer.core.model.PlaybackStatus
 import io.geekpigeon.midiplayer.core.model.RepeatMode
+import io.geekpigeon.midiplayer.core.model.SongDisplayName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -51,6 +54,8 @@ class MidiPigeonPlayer(
      * MediaMetadata.title。
      */
     private val resolveTitle: (suspend (String) -> String?)? = null,
+    /** 全局「显示文件名」状态流：为 true 时系统通知/锁屏优先显示解码文件名。 */
+    private val showFilename: StateFlow<Boolean> = MutableStateFlow(false),
 ) : SimpleBasePlayer(Looper.getMainLooper()) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -73,7 +78,7 @@ class MidiPigeonPlayer(
 
     init {
         scope.launch {
-            combine(controller.state, controller.queueState) { s, _ -> s }.collect { s ->
+            combine(controller.state, controller.queueState, showFilename) { s, _, _ -> s }.collect { s ->
                 snapshot = buildSnapshot(s)
                 invalidateState()
                 resolvePendingTitles()
@@ -271,15 +276,11 @@ class MidiPigeonPlayer(
     }
 
     private fun displayTitle(uri: String): String =
-        titles[uri]
-            // 回退：解码 percent-encoding 再取文件名（此前把 %3A/%2F 原样
-            // 显示给系统通知/锁屏），并去掉扩展名。
-            ?: android.net.Uri.decode(uri)
-                .substringAfterLast('/')
-                .substringBefore('?')
-                .substringBeforeLast('.', uri)
-                .takeIf { it.isNotBlank() }
-            ?: uri
+        SongDisplayName.resolve(
+            uri = uri,
+            songTitle = titles[uri],
+            showFilename = showFilename.value,
+        )
 
     companion object {
         private const val SEEK_BACK_INCREMENT_MS = 10_000L

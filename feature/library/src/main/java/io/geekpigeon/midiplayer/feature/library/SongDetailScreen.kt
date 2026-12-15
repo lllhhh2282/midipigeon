@@ -59,9 +59,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.geekpigeon.midiplayer.core.data.DisplayPrefs
 import io.geekpigeon.midiplayer.core.data.LibraryRepository
 import io.geekpigeon.midiplayer.core.model.MidiFileFormat
 import io.geekpigeon.midiplayer.core.model.Song
+import io.geekpigeon.midiplayer.core.model.SongDisplayName
 import io.geekpigeon.midiplayer.core.model.TrackInfo
 import io.geekpigeon.midiplayer.core.ui.components.ExpressiveEmptyState
 import io.geekpigeon.midiplayer.core.ui.components.ExpressiveGroupedRowSurface
@@ -103,7 +105,11 @@ fun SongDetailScreen(
     val context = LocalContext.current
     val repository = rememberRepository(context)
     val viewModel: SongDetailViewModel = viewModel(key = "songDetail:$songUri") {
-        SongDetailViewModel(repository, songUri)
+        SongDetailViewModel(
+            repository = repository,
+            songUri = songUri,
+            showFilenameFlow = DisplayPrefs.observeShowFilename(context.applicationContext),
+        )
     }
     val state by viewModel.uiState.collectAsState()
 
@@ -264,7 +270,11 @@ internal fun SongDetailScreenContent(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                             )
                             Text(
-                                text = song.title,
+                                text = SongDisplayName.resolve(
+                                    uri = song.uri,
+                                    songTitle = song.title,
+                                    showFilename = state.showFilename,
+                                ),
                                 style = MidiPigeonThemeDefaults.expressiveType.headlineSmallEmphasized,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,

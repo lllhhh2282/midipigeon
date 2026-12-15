@@ -14,8 +14,8 @@ android {
         applicationId = "io.geekpigeon.midiplayer"
         minSdk = 28
         targetSdk = 37
-        versionCode = 10101
-        versionName = "1.1.1"
+        versionCode = 10102
+        versionName = "1.1.2"
         // T1.3 W-int: runner for the single instrumented smoke test (plan §13)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -73,6 +73,7 @@ android {
 
 dependencies {
     implementation(project(":core:model"))
+    implementation(project(":core:data"))
     implementation(project(":core:ui"))
     // P0.5 W-int: DiagnoseActivity (src/debug) — NativeEngine (contract C) + SMF/transform checks
     implementation(project(":core:synth"))

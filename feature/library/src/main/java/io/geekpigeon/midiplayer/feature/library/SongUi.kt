@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.geekpigeon.midiplayer.core.model.Playlist
 import io.geekpigeon.midiplayer.core.model.Song
+import io.geekpigeon.midiplayer.core.model.SongDisplayName
 import io.geekpigeon.midiplayer.core.ui.components.ExpressiveGroupedRowSurface
 import io.geekpigeon.midiplayer.core.ui.components.ExpressiveMorphingButton
 import io.geekpigeon.midiplayer.core.ui.components.ExpressiveMorphingTonalButton
@@ -86,13 +87,9 @@ fun folderDisplayName(folderUri: String): String =
         .getOrDefault(folderUri)
         .substringAfterLast('/')
 
-/** 文件名显示：解码 URI 末段并去扩展名（"primary:Music/x.mid" → "x"）；失败回退歌曲标题。 */
+/** 文件名显示：解码 URI 末段并去扩展名与 `primary:` 前缀；失败回退歌曲标题。 */
 fun songFilename(song: Song): String =
-    runCatching { Uri.decode(Uri.parse(song.uri).lastPathSegment) ?: song.uri }
-        .getOrDefault(song.uri)
-        .substringAfterLast('/')
-        .substringBeforeLast('.')
-        .ifEmpty { song.title }
+    SongDisplayName.filenameFromUri(song.uri) ?: song.title
 
 /** 1-based MIDI channel numbers used by [mask] (bit0..bit15), e.g. "1, 10". */
 fun formatChannelMask(mask: Int): String =

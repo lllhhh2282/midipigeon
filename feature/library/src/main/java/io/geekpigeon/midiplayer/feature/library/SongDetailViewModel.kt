@@ -3,10 +3,12 @@ package io.geekpigeon.midiplayer.feature.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.geekpigeon.midiplayer.core.data.DisplayPrefs
 import io.geekpigeon.midiplayer.core.data.LibraryRepository
 import io.geekpigeon.midiplayer.core.model.Playlist
 import io.geekpigeon.midiplayer.core.model.Song
 import io.geekpigeon.midiplayer.core.model.TrackInfo
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -30,14 +32,16 @@ data class SongDetailUiState(
     val tracks: List<TrackInfo> = emptyList(),
     val metadata: SongMetadata = SongMetadata(),
     val playlists: List<Playlist> = emptyList(),
+    val showFilename: Boolean = false,
 )
 
 /**
- * T2.3 detail page ViewModel + playlist assignment support.
+ * T2.3 detail page ViewModel + playlist assignment + global filename display preference.
  */
 class SongDetailViewModel(
     private val repository: LibraryRepository,
     private val songUri: String,
+    showFilenameFlow: StateFlow<Boolean> = MutableStateFlow(false),
 ) : ViewModel() {
 
     val uiState: StateFlow<SongDetailUiState> = combine(
@@ -45,7 +49,8 @@ class SongDetailViewModel(
         repository.observeTracks(songUri),
         repository.observeSongDetail(songUri),
         repository.observePlaylists(),
-    ) { song, tracks, detail, playlists ->
+        showFilenameFlow,
+    ) { song, tracks, detail, playlists, showFilename ->
         SongDetailUiState(
             song = song ?: detail?.song,
             tracks = tracks,
@@ -56,6 +61,7 @@ class SongDetailViewModel(
                 keySignature = detail?.keySignature,
             ),
             playlists = playlists,
+            showFilename = showFilename,
         )
     }.stateIn(
         scope = viewModelScope,

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MusicNote
@@ -145,6 +146,7 @@ fun SettingsScreen(
         showLicenses = showLicenses,
         onSoundFontClick = onNavigateToSoundFonts,
         onTransposeDrumsChange = viewModel::setTransposeDrums,
+        onShowFilenameChange = viewModel::setShowFilename,
         onEqPresetClick = viewModel::applyEqPreset,
         onLicensesClick = { showLicenses = true },
         onLicensesBack = { showLicenses = false },
@@ -159,6 +161,7 @@ internal fun SettingsScreenContent(
     showLicenses: Boolean = false,
     onSoundFontClick: () -> Unit = {},
     onTransposeDrumsChange: (Boolean) -> Unit = {},
+    onShowFilenameChange: (Boolean) -> Unit = {},
     onEqPresetClick: (EqPreset) -> Unit = {},
     onLicensesClick: () -> Unit = {},
     onLicensesBack: () -> Unit = {},
@@ -230,6 +233,7 @@ internal fun SettingsScreenContent(
                     state = state,
                     onSoundFontClick = onSoundFontClick,
                     onTransposeDrumsChange = onTransposeDrumsChange,
+                    onShowFilenameChange = onShowFilenameChange,
                     onEqPresetClick = onEqPresetClick,
                     onLicensesClick = onLicensesClick,
                     onDiagnoseClick = onDiagnoseClick,
@@ -246,6 +250,7 @@ private fun SettingsList(
     state: SettingsUiState,
     onSoundFontClick: () -> Unit,
     onTransposeDrumsChange: (Boolean) -> Unit,
+    onShowFilenameChange: (Boolean) -> Unit,
     onEqPresetClick: (EqPreset) -> Unit,
     onLicensesClick: () -> Unit,
     onDiagnoseClick: () -> Unit,
@@ -349,75 +354,44 @@ private fun SettingsList(
             }
         }
 
-        // 播放分组
+        // 播放分组（2dp 分组卡片栈：移调作用打击乐 + 优先显示文件名）
         item(key = "section_playback") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ExpressiveSectionHeader(title = stringResource(R.string.settings_section_playback))
-                ExpressiveGroupedRowSurface(
-                    index = 0,
-                    count = 1,
-                    onClick = {
-                        haptic(ExpressiveHaptic.Tap)
-                        onTransposeDrumsChange(!state.transposeDrums)
-                    },
-                    modifier = Modifier.statePulse(state.transposeDrums, squash = 0.985f),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    ExpressiveGroupedRowSurface(
+                        index = 0,
+                        count = 2,
+                        onClick = {
+                            haptic(ExpressiveHaptic.Tap)
+                            onTransposeDrumsChange(!state.transposeDrums)
+                        },
+                        modifier = Modifier.statePulse(state.transposeDrums, squash = 0.985f),
                     ) {
-                        ExpressiveShapeAvatar(
-                            shape = ExpressiveShapeKind.Pebble,
-                            size = 42.dp,
-                            containerColor = if (state.transposeDrums) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            contentColor = if (state.transposeDrums) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.SyncAlt,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_transpose_drums),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_transpose_drums_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
+                        SettingsSwitchRowContent(
+                            icon = Icons.Filled.SyncAlt,
+                            iconShape = ExpressiveShapeKind.Pebble,
+                            title = stringResource(R.string.settings_transpose_drums),
+                            subtitle = stringResource(R.string.settings_transpose_drums_hint),
                             checked = state.transposeDrums,
-                            onCheckedChange = null,
-                            thumbContent = if (state.transposeDrums) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Filled.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(SwitchDefaults.IconSize),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
+                        )
+                    }
+
+                    ExpressiveGroupedRowSurface(
+                        index = 1,
+                        count = 2,
+                        onClick = {
+                            haptic(ExpressiveHaptic.Tap)
+                            onShowFilenameChange(!state.showFilename)
+                        },
+                        modifier = Modifier.statePulse(state.showFilename, squash = 0.985f),
+                    ) {
+                        SettingsSwitchRowContent(
+                            icon = Icons.Filled.Description,
+                            iconShape = ExpressiveShapeKind.Cookie6,
+                            title = stringResource(R.string.settings_show_filename),
+                            subtitle = stringResource(R.string.settings_show_filename_hint),
+                            checked = state.showFilename,
                         )
                     }
                 }
@@ -565,6 +539,74 @@ private fun SettingsList(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRowContent(
+    icon: ImageVector,
+    iconShape: ExpressiveShapeKind,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        ExpressiveShapeAvatar(
+            shape = iconShape,
+            size = 42.dp,
+            containerColor = if (checked) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+            contentColor = if (checked) {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            thumbContent = if (checked) {
+                {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(SwitchDefaults.IconSize),
+                    )
+                }
+            } else {
+                null
+            },
+        )
     }
 }
 

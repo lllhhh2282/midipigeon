@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
-import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -34,8 +33,10 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import io.geekpigeon.midiplayer.MainActivity
-import io.geekpigeon.midiplayer.core.model.PlaybackState
+import io.geekpigeon.midiplayer.core.data.DisplayPrefs
+import io.geekpigeon.midiplayer.core.data.LibraryRepository
 import io.geekpigeon.midiplayer.core.model.PlaybackStatus
+import io.geekpigeon.midiplayer.core.model.SongDisplayName
 import kotlinx.coroutines.flow.first
 
 /** 未在播放时的占位曲名（plan §9：曲名回退）。 */
@@ -45,11 +46,14 @@ private const val IDLE_TITLE = "未在播放"
  * 曲名回退规则：[PlaybackState.currentSongUri] 末段；content URI 经 [Uri.decode]
  * 还原（`%2F` → `/`）再取末段，`primary:xxx` 形式取冒号后段；空白回退 [IDLE_TITLE]。
  */
-internal fun displayTitle(uri: String?): String {
+internal fun displayTitle(
+    uri: String?,
+    songTitle: String? = null,
+    showFilename: Boolean = true,
+): String {
     if (uri.isNullOrBlank()) return IDLE_TITLE
-    val decoded = Uri.decode(uri).trimEnd('/')
-    val name = decoded.substringAfterLast('/').substringAfterLast(':').trim()
-    return name.ifEmpty { IDLE_TITLE }
+    return SongDisplayName.resolve(uri = uri, songTitle = songTitle, showFilename = showFilename)
+        .ifBlank { IDLE_TITLE }
 }
 
 /** 小部件 UI 快照：provideGlance 从 [PlaybackController.state] 取样后传入组合。 */
@@ -76,11 +80,23 @@ class MidiPigeonWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val snapshot = widgetController(context).state.first()
+        val showFilename = DisplayPrefs.isShowFilename(context)
+        val songTitle = if (!showFilename && !snapshot.currentSongUri.isNullOrBlank()) {
+            runCatching {
+                LibraryRepository.create(context).observeSong(snapshot.currentSongUri!!).first()?.title
+            }.getOrNull()
+        } else {
+            null
+        }
         val isNightMode = isNight(context)
         val tint = if (isNightMode) NightContent else DayContent
         val accentTint = if (isNightMode) NightAccent else DayAccent
         val view = WidgetView(
-            title = displayTitle(snapshot.currentSongUri),
+            title = displayTitle(
+                uri = snapshot.currentSongUri,
+                songTitle = songTitle,
+                showFilename = showFilename,
+            ),
             isPlaying = snapshot.status == PlaybackStatus.PLAYING,
             prevIcon = context.tintedIcon(android.R.drawable.ic_media_previous, tint),
             toggleIcon = context.tintedIcon(

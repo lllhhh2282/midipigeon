@@ -23,6 +23,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:data"))
     implementation(project(":core:playback"))
     implementation(project(":core:synth"))
     implementation(project(":core:ui"))

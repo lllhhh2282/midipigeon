@@ -2,11 +2,11 @@
 package io.geekpigeon.midiplayer.feature.player
 
 import android.content.Context
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.geekpigeon.midiplayer.core.data.DisplayPrefs
 import io.geekpigeon.midiplayer.core.data.LibraryRepository
 import io.geekpigeon.midiplayer.core.midi.MidiEvent
 import io.geekpigeon.midiplayer.core.model.PlaybackState
@@ -14,6 +14,7 @@ import io.geekpigeon.midiplayer.core.model.PlaybackStatus
 import io.geekpigeon.midiplayer.core.model.Playlist
 import io.geekpigeon.midiplayer.core.model.RepeatMode
 import io.geekpigeon.midiplayer.core.model.Song
+import io.geekpigeon.midiplayer.core.model.SongDisplayName
 import io.geekpigeon.midiplayer.core.playback.PlaybackController
 import io.geekpigeon.midiplayer.core.synth.PcmBlock
 import io.geekpigeon.midiplayer.core.synth.SynthEngine
@@ -37,7 +38,7 @@ data class QueueDisplayItem(
 
 /**
  * UI-facing snapshot for the player screen, combining live engine playback state,
- * reactive queue items (with titles resolved from Room), and saved playlists.
+ * reactive queue items (respecting global filename preference), and saved playlists.
  */
 data class PlayerUiState(
     val playback: PlaybackState = PlaybackState(),
@@ -46,39 +47,34 @@ data class PlayerUiState(
     val queueItems: List<QueueDisplayItem> = emptyList(),
     val currentQueueIndex: Int = -1,
     val playlists: List<Playlist> = emptyList(),
+    val showFilename: Boolean = false,
 ) {
     val isPlaying: Boolean
         get() = playback.status == PlaybackStatus.PLAYING
 
     val songTitle: String?
         get() = resolvedTitle
-            ?: playback.currentSongUri?.let(::fallbackTitleFromUri)
+            ?: playback.currentSongUri?.let(SongDisplayName::filenameFromUri)
             ?: queueItems.getOrNull(currentQueueIndex)?.title
 }
 
-internal fun fallbackTitleFromUri(uri: String): String? =
-    Uri.decode(uri)
-        .substringAfterLast('/')
-        .substringBefore('?')
-        .substringBeforeLast('.', missingDelimiterValue = Uri.decode(uri).substringAfterLast('/').substringBefore('?'))
-        .takeIf { it.isNotBlank() }
-
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
-    @ApplicationContext appContext: Context,
+    @ApplicationContext private val appContext: Context,
     private val controller: PlaybackController,
     synthEngine: SynthEngine,
 ) : ViewModel() {
 
     private val libraryRepository: LibraryRepository = LibraryRepository.create(appContext)
 
-    /** Controller truth + reactive queue + Room titles + saved playlists. */
+    /** Controller truth + reactive queue + Room titles + global filename preference + saved playlists. */
     val uiState: StateFlow<PlayerUiState> = combine(
         controller.state,
         controller.queueState,
         libraryRepository.observeSongs(),
         libraryRepository.observePlaylists(),
-    ) { playback, queueState, songs, playlists ->
+        DisplayPrefs.observeShowFilename(appContext),
+    ) { playback, queueState, songs, playlists, showFilename ->
         val byUri: Map<String, Song> = songs.associateBy { it.uri }
         val activeUri = playback.currentSongUri ?: queueState.currentUri
         val activeSong = activeUri?.let(byUri::get)
@@ -87,22 +83,28 @@ class PlayerViewModel @Inject constructor(
             QueueDisplayItem(
                 index = index,
                 uri = uri,
-                title = song?.title ?: fallbackTitleFromUri(uri) ?: uri,
+                title = SongDisplayName.resolve(uri = uri, songTitle = song?.title, showFilename = showFilename),
                 subtitle = song?.artist ?: song?.album,
                 durationMs = song?.durationMs,
                 isCurrent = index == queueState.currentIndex,
             )
+        }
+        val activeTitle = activeUri?.let { uri ->
+            SongDisplayName.resolve(uri = uri, songTitle = activeSong?.title, showFilename = showFilename)
         }
         PlayerUiState(
             playback = playback.copy(
                 repeatMode = queueState.repeatMode,
                 shuffleEnabled = queueState.shuffleEnabled,
             ),
-            resolvedTitle = activeSong?.title,
-            resolvedSubtitle = activeSong?.let { listOfNotNull(it.artist, it.album).joinToString(" · ").ifBlank { null } },
+            resolvedTitle = activeTitle,
+            resolvedSubtitle = activeSong?.let {
+                listOfNotNull(it.artist, it.album).joinToString(" · ").ifBlank { null }
+            },
             queueItems = queueDisplay,
             currentQueueIndex = queueState.currentIndex,
             playlists = playlists,
+            showFilename = showFilename,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -113,6 +115,12 @@ class PlayerViewModel @Inject constructor(
     /** 【T3.4】Visualizer feeds: raw PCM blocks + current song's flat events. */
     val pcmFeed: Flow<PcmBlock> = synthEngine.pcmFeed
     val currentEvents: StateFlow<List<MidiEvent>> = controller.currentEvents
+
+    // ---- Display preferences ----
+
+    fun toggleShowFilename() {
+        DisplayPrefs.setShowFilename(appContext, !DisplayPrefs.isShowFilename(appContext))
+    }
 
     // ---- Playback & queue commands ----
 

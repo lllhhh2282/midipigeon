@@ -10,6 +10,7 @@ import android.os.IBinder
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import dagger.hilt.android.AndroidEntryPoint
+import io.geekpigeon.midiplayer.core.data.DisplayPrefs
 import io.geekpigeon.midiplayer.core.data.LibraryRepository
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
@@ -65,12 +66,18 @@ class MidiPigeonMediaSessionService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
-        // 系统侧（通知/锁屏/Auto）显示的歌名：优先曲库标题，回退解码文件名。
+        // 系统侧（通知/锁屏/Auto）显示的歌名：根据全局「显示文件名」偏好决定。
         val libraryRepo = LibraryRepository.create(this)
-        player = MidiPigeonPlayer(controller) { uri ->
-            libraryRepo.observeSong(uri).first()?.title
-        }
-        libraryCallback = MediaLibraryBrowseCallback(LibraryRepository.create(this))
+        val showFilenameFlow = DisplayPrefs.observeShowFilename(this)
+        player = MidiPigeonPlayer(
+            controller = controller,
+            resolveTitle = { uri -> libraryRepo.observeSong(uri).first()?.title },
+            showFilename = showFilenameFlow,
+        )
+        libraryCallback = MediaLibraryBrowseCallback(
+            library = libraryRepo,
+            showFilenameProvider = { showFilenameFlow.value },
+        )
         val builder = MediaLibrarySession.Builder(this, player, libraryCallback)
         buildSessionActivity()?.let { builder.setSessionActivity(it) }
         session = builder.build()

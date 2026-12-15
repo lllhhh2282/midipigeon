@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -182,6 +183,7 @@ fun PlayerScreen(viewModel: PlayerViewModel = hiltViewModel()) {
         onSaveQueueAsPlaylist = viewModel::saveCurrentQueueAsPlaylist,
         onPlayPlaylist = viewModel::playPlaylist,
         onDeletePlaylist = viewModel::deletePlaylist,
+        onToggleShowFilename = viewModel::toggleShowFilename,
     )
 }
 
@@ -207,6 +209,7 @@ internal fun PlayerScreenContent(
     onSaveQueueAsPlaylist: (String) -> Unit = {},
     onPlayPlaylist: (Playlist, Boolean) -> Unit = { _, _ -> },
     onDeletePlaylist: (Long) -> Unit = {},
+    onToggleShowFilename: () -> Unit = {},
 ) {
     val playback = state.playback
     val context = LocalContext.current
@@ -417,6 +420,8 @@ internal fun PlayerScreenContent(
             playlists = state.playlists,
             repeatMode = playback.repeatMode,
             shuffleEnabled = playback.shuffleEnabled,
+            showFilename = state.showFilename,
+            onToggleShowFilename = onToggleShowFilename,
             onCycleRepeatMode = onCycleRepeatMode,
             onToggleShuffle = onToggleShuffle,
             onSelectQueueIndex = { index ->
@@ -1087,6 +1092,8 @@ private fun QueueAndPlaylistsBottomSheet(
     playlists: List<Playlist>,
     repeatMode: RepeatMode,
     shuffleEnabled: Boolean,
+    showFilename: Boolean,
+    onToggleShowFilename: () -> Unit,
     onCycleRepeatMode: () -> Unit,
     onToggleShuffle: () -> Unit,
     onSelectQueueIndex: (Int) -> Unit,
@@ -1179,6 +1186,15 @@ private fun QueueAndPlaylistsBottomSheet(
                         onClick = {
                             haptic(ExpressiveHaptic.Tap)
                             onToggleShuffle()
+                        },
+                    )
+                    SheetActionChip(
+                        icon = Icons.Filled.Description,
+                        label = stringResource(R.string.player_show_filename),
+                        highlighted = showFilename,
+                        onClick = {
+                            haptic(ExpressiveHaptic.Tap)
+                            onToggleShowFilename()
                         },
                     )
                     if (queueItems.isNotEmpty()) {

@@ -67,4 +67,5 @@
     <string name="player_playlist_delete">删除播放列表</string>
     <string name="player_playlist_delete_confirm_title">删除播放列表？</string>
     <string name="player_playlist_delete_confirm_body">将删除播放列表「%1$s」，不会删除本地 MIDI 文件。</string>
+    <string name="player_show_filename">显示文件名</string>
 </resources>

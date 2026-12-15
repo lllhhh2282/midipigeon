@@ -11,7 +11,6 @@ import io.geekpigeon.midiplayer.core.model.Song
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -77,15 +76,12 @@ class LibraryViewModel(
 
     private val _scan = MutableStateFlow(ScanState(hasGrantedTree = saf.hasGrantedTree()))
 
-    /** 文件名/标题显示切换（持久化到 [UiPrefs]）。 */
-    private val _showFilename = MutableStateFlow(uiPrefs.showFilename)
-    val showFilename: StateFlow<Boolean> = _showFilename.asStateFlow()
+    /** 全局「显示文件名」状态流（与设置页、播放页、系统播放状态实时联动）。 */
+    val showFilename: StateFlow<Boolean> = uiPrefs.showFilenameFlow
 
-    /** Toggle between decoded file name and song title in list rows. */
+    /** Toggle between decoded file name and song title globally. */
     fun toggleFilenameDisplay() {
-        val next = !_showFilename.value
-        _showFilename.value = next
-        uiPrefs.setShowFilename(next)
+        uiPrefs.setShowFilename(!showFilename.value)
     }
 
     val uiState: StateFlow<LibraryUiState> = combine(

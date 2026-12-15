@@ -1,0 +1,5 @@
+1.1.2 — Global filename display option
+
+- Added a global "Prefer filename" switch in Settings (synced with Library and Player queue toolbar)
+- Unified filename display across library lists, custom playlists, play queue, player & song detail titles, system media notification / lock screen / Android Auto, and home screen widget
+- Added live refresh for Media3 playback state and Glance home widget when toggling the option

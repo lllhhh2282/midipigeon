@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.geekpigeon.midiplayer.core.data.DisplayPrefs
 import io.geekpigeon.midiplayer.core.playback.PlaybackController
 import io.geekpigeon.midiplayer.core.synth.SynthEngine
 import io.geekpigeon.midiplayer.feature.soundfont.SoundFontSelection
@@ -33,6 +34,7 @@ import kotlinx.coroutines.withContext
 data class SettingsUiState(
     val soundFontName: String? = null,
     val transposeDrums: Boolean = false,
+    val showFilename: Boolean = false,
     val eqPreset: EqPreset = EqPreset.FLAT,
     val versionName: String? = null,
     val licensesText: String? = null,
@@ -52,12 +54,20 @@ class SettingsViewModel(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
-        SettingsUiState(eqPreset = EqPresetSelection.current),
+        SettingsUiState(
+            showFilename = DisplayPrefs.isShowFilename(appContext),
+            eqPreset = EqPresetSelection.current,
+        ),
     )
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     init {
         refreshSoundFontEcho()
+        viewModelScope.launch {
+            DisplayPrefs.observeShowFilename(appContext).collect { enabled ->
+                _uiState.update { it.copy(showFilename = enabled) }
+            }
+        }
         viewModelScope.launch {
             val about = withContext(Dispatchers.IO) {
                 Triple(readVersionName(), readLicensesText(), isDiagnoseResolvable())
@@ -84,6 +94,11 @@ class SettingsViewModel(
     fun setTransposeDrums(applyToDrums: Boolean) {
         controller.setTransposePolicy(applyToDrums)
         _uiState.update { it.copy(transposeDrums = applyToDrums) }
+    }
+
+    /** 「优先显示文件名」：持久化并同步至曲库、播放列表、标题、系统播放通知与桌面小部件。 */
+    fun setShowFilename(enabled: Boolean) {
+        DisplayPrefs.setShowFilename(appContext, enabled)
     }
 
     /** 应用 EQ 预设：经 SynthEngine.setEq 下发 10 段增益并记录高亮。 */

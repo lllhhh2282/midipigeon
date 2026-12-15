@@ -12,6 +12,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import io.geekpigeon.midiplayer.core.data.LibraryRepository
 import io.geekpigeon.midiplayer.core.model.Song
+import io.geekpigeon.midiplayer.core.model.SongDisplayName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +42,7 @@ import kotlinx.coroutines.launch
  */
 class MediaLibraryBrowseCallback(
     private val library: LibraryRepository,
+    private val showFilenameProvider: () -> Boolean = { false },
 ) : MediaLibraryService.MediaLibrarySession.Callback {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -173,7 +175,7 @@ class MediaLibraryBrowseCallback(
             .setUri(song.uri)
             .setMediaMetadata(
                 MediaMetadata.Builder()
-                    .setTitle(song.title)
+                    .setTitle(SongDisplayName.resolve(song.uri, song.title, showFilenameProvider()))
                     .setArtist(song.artist)
                     .setAlbumTitle(song.album)
                     .setIsPlayable(true)
