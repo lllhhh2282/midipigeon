@@ -337,6 +337,12 @@ private fun MidiPigeonNavGraph(
                     playerViewModel.openSong(uri)
                     navController.navigateToTopLevel(MidiPigeonRoutes.PLAYER)
                 },
+                onPlayQueue = { uris, startIndex, shuffle ->
+                    playerViewModel.playQueue(uris = uris, startIndex = startIndex, shuffle = shuffle)
+                    navController.navigateToTopLevel(MidiPigeonRoutes.PLAYER)
+                },
+                onPlayNext = { uri -> playerViewModel.enqueueNext(uri) },
+                onAddToQueue = { uri -> playerViewModel.enqueueEnd(uri) },
                 onSongDetail = { uri ->
                     navController.navigate(MidiPigeonRoutes.libraryDetail(uri))
                 },
@@ -366,6 +372,8 @@ private fun MidiPigeonNavGraph(
                     playerViewModel.openSong(uri)
                     navController.navigateToTopLevel(MidiPigeonRoutes.PLAYER)
                 },
+                onPlayNext = { uri -> playerViewModel.enqueueNext(uri) },
+                onAddToQueue = { uri -> playerViewModel.enqueueEnd(uri) },
                 onBack = { navController.popBackStack() },
             )
         }

@@ -1,0 +1,7 @@
+1.1.1 — Complete playlist and play queue support
+
+- Custom playlists: create, rename, delete, add/remove/reorder tracks in Library and Player, persisted via lossless Room v2 migration
+- Full queue playback: tapping any song in Library/Album/Artist/Folder/Favorites/Recent/Playlist loads the whole list into the queue; added Play All and Shuffle All
+- Queue management: Play Next, Add to Queue, live reactive queue sheet with move up/down, remove, clear, and Save Queue as Playlist
+- Repeat (Off / All / One) and Shuffle modes with persistence across restarts and Media3/Android Auto sync
+- Fixed auto-advance at track end so continuous queue playback advances reliably

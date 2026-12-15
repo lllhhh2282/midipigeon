@@ -4,6 +4,7 @@ package io.geekpigeon.midiplayer.feature.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.geekpigeon.midiplayer.core.data.LibraryRepository
+import io.geekpigeon.midiplayer.core.model.Playlist
 import io.geekpigeon.midiplayer.core.model.Song
 import io.geekpigeon.midiplayer.core.model.TrackInfo
 import kotlinx.coroutines.flow.SharingStarted
@@ -13,8 +14,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * §7.3 metadata as surfaced by :core:data's [LibraryRepository.observeSongDetail]
- * (SongDetail domain model added in T2.3-补).
+ * §7.3 metadata as surfaced by :core:data's [LibraryRepository.observeSongDetail].
  */
 data class SongMetadata(
     val lyricsLines: List<String> = emptyList(),
@@ -29,12 +29,11 @@ data class SongDetailUiState(
     val song: Song? = null,
     val tracks: List<TrackInfo> = emptyList(),
     val metadata: SongMetadata = SongMetadata(),
+    val playlists: List<Playlist> = emptyList(),
 )
 
 /**
- * T2.3 detail page ViewModel — all data through [LibraryRepository]
- * (observeSong / observeTracks / observeSongDetail); the temporary
- * AppDatabase bypass is gone after W-data shipped the detail API.
+ * T2.3 detail page ViewModel + playlist assignment support.
  */
 class SongDetailViewModel(
     private val repository: LibraryRepository,
@@ -45,7 +44,8 @@ class SongDetailViewModel(
         repository.observeSong(songUri),
         repository.observeTracks(songUri),
         repository.observeSongDetail(songUri),
-    ) { song, tracks, detail ->
+        repository.observePlaylists(),
+    ) { song, tracks, detail, playlists ->
         SongDetailUiState(
             song = song ?: detail?.song,
             tracks = tracks,
@@ -55,6 +55,7 @@ class SongDetailViewModel(
                 timeSignature = detail?.timeSignature,
                 keySignature = detail?.keySignature,
             ),
+            playlists = playlists,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -71,8 +72,16 @@ class SongDetailViewModel(
         viewModelScope.launch { repository.setRating(songUri, rating) }
     }
 
-    /** Feeds 最近播放 when the user plays from the detail page. */
     fun markPlayed() {
         viewModelScope.launch { repository.markPlayed(songUri) }
+    }
+
+    fun addToPlaylist(playlistId: Long) {
+        viewModelScope.launch { repository.addSongsToPlaylist(playlistId, listOf(songUri)) }
+    }
+
+    fun createPlaylistWithSong(name: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch { repository.createPlaylist(name = name, songUris = listOf(songUri)) }
     }
 }

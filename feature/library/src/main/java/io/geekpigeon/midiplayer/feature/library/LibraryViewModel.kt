@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.geekpigeon.midiplayer.core.data.LibraryRepository
 import io.geekpigeon.midiplayer.core.data.saf.SafTreePermission
+import io.geekpigeon.midiplayer.core.model.Playlist
 import io.geekpigeon.midiplayer.core.model.Song
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -37,6 +38,7 @@ data class LibraryUiState(
     val songs: List<Song> = emptyList(),
     val favorites: List<Song> = emptyList(),
     val recent: List<Song> = emptyList(),
+    val playlists: List<Playlist> = emptyList(),
 ) {
     val albums: List<LibraryGroup>
         get() = songs.mapNotNull { it.album }
@@ -58,9 +60,7 @@ data class LibraryUiState(
 }
 
 /**
- * T2.2/T2.3 library ViewModel. Manual factory injection (no Hilt yet, same
- * convention as PlayerViewModel): the screen builds it with
- * [LibraryRepository.create] and a [SafTreePermission] from app context.
+ * T2.2/T2.3 library ViewModel + custom playlists CRUD.
  */
 class LibraryViewModel(
     private val repository: LibraryRepository,
@@ -93,7 +93,8 @@ class LibraryViewModel(
         repository.observeSongs(),
         repository.observeFavorites(),
         repository.observeRecent(),
-    ) { scan, songs, favorites, recent ->
+        repository.observePlaylists(),
+    ) { scan, songs, favorites, recent, playlists ->
         LibraryUiState(
             hasGrantedTree = scan.hasGrantedTree,
             isScanning = scan.active,
@@ -102,6 +103,7 @@ class LibraryViewModel(
             songs = songs,
             favorites = favorites,
             recent = recent,
+            playlists = playlists,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -133,8 +135,51 @@ class LibraryViewModel(
         viewModelScope.launch { repository.setFavorite(song.uri, !song.isFavorite) }
     }
 
-    /** Feeds the 最近播放 tab until :core:playback takes over bookkeeping. */
     fun markPlayed(song: Song) {
         viewModelScope.launch { repository.markPlayed(song.uri) }
+    }
+
+    fun markPlayedUri(uri: String) {
+        viewModelScope.launch { repository.markPlayed(uri) }
+    }
+
+    // ---- Custom playlists CRUD ----
+
+    fun createPlaylist(name: String, initialSongUris: List<String> = emptyList()) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            repository.createPlaylist(name = name, songUris = initialSongUris)
+        }
+    }
+
+    fun renamePlaylist(playlistId: Long, newName: String) {
+        if (newName.isBlank()) return
+        viewModelScope.launch {
+            repository.renamePlaylist(playlistId, newName)
+        }
+    }
+
+    fun deletePlaylist(playlistId: Long) {
+        viewModelScope.launch {
+            repository.deletePlaylist(playlistId)
+        }
+    }
+
+    fun addSongToPlaylist(playlistId: Long, songUri: String) {
+        viewModelScope.launch {
+            repository.addSongsToPlaylist(playlistId, listOf(songUri))
+        }
+    }
+
+    fun removeSongFromPlaylist(playlistId: Long, orderIndex: Int) {
+        viewModelScope.launch {
+            repository.removeSongFromPlaylist(playlistId, orderIndex)
+        }
+    }
+
+    fun moveSongInPlaylist(playlistId: Long, fromIndex: Int, toIndex: Int) {
+        viewModelScope.launch {
+            repository.moveSongInPlaylist(playlistId, fromIndex, toIndex)
+        }
     }
 }

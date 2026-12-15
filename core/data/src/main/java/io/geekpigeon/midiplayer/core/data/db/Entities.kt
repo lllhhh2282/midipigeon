@@ -102,3 +102,30 @@ data class PlayQueueEntity(
     @PrimaryKey val orderIndex: Int,
     val songUri: String,
 )
+
+@Entity(tableName = "playlists")
+data class PlaylistEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "playlist_items",
+    primaryKeys = ["playlistId", "orderIndex"],
+    foreignKeys = [
+        ForeignKey(
+            entity = PlaylistEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["playlistId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("playlistId")],
+)
+data class PlaylistItemEntity(
+    val playlistId: Long,
+    val orderIndex: Int,
+    val songUri: String,
+)

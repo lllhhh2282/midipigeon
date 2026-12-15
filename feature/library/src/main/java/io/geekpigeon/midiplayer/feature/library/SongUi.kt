@@ -6,21 +6,40 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddToQueue
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.QueuePlayNext
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,14 +52,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.geekpigeon.midiplayer.core.model.Playlist
 import io.geekpigeon.midiplayer.core.model.Song
 import io.geekpigeon.midiplayer.core.ui.components.ExpressiveGroupedRowSurface
+import io.geekpigeon.midiplayer.core.ui.components.ExpressiveMorphingButton
+import io.geekpigeon.midiplayer.core.ui.components.ExpressiveMorphingTonalButton
 import io.geekpigeon.midiplayer.core.ui.components.ExpressiveShapeAvatar
 import io.geekpigeon.midiplayer.core.ui.components.ExpressiveShapeKind
 import io.geekpigeon.midiplayer.core.ui.components.ExpressiveTonalBadge
 import io.geekpigeon.midiplayer.core.ui.theme.ExpressiveHaptic
 import io.geekpigeon.midiplayer.core.ui.theme.ExpressiveShapes
 import io.geekpigeon.midiplayer.core.ui.theme.IconMotion
+import io.geekpigeon.midiplayer.core.ui.theme.MidiPigeonThemeDefaults
 import io.geekpigeon.midiplayer.core.ui.theme.iconMotion
 import io.geekpigeon.midiplayer.core.ui.theme.rememberHaptics
 import java.util.Locale
@@ -95,7 +118,8 @@ fun formatKeySignature(sf: Int, major: Boolean, majorLabel: String, minorLabel: 
 
 /**
  * M3E grouped song row: Clover4/SoftBurst shape avatar, bold title, supporting meta + tabular
- * duration pill, animated favorite heart toggle, and overflow detail menu.
+ * duration pill, animated favorite heart toggle, and overflow menu (play next, add to queue,
+ * add to playlist, song detail).
  */
 @Composable
 fun SongListItem(
@@ -108,6 +132,9 @@ fun SongListItem(
     index: Int = 0,
     count: Int = 1,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    onPlayNext: (() -> Unit)? = null,
+    onAddToQueue: (() -> Unit)? = null,
+    onAddToPlaylist: (() -> Unit)? = null,
 ) {
     val haptic = rememberHaptics()
     var menuOpen by remember { mutableStateOf(false) }
@@ -229,6 +256,42 @@ fun SongListItem(
                         shape = ExpressiveShapes.large,
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
+                        if (onPlayNext != null) {
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(Icons.Filled.QueuePlayNext, contentDescription = null)
+                                },
+                                text = { Text(stringResource(R.string.library_action_play_next)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onPlayNext()
+                                },
+                            )
+                        }
+                        if (onAddToQueue != null) {
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(Icons.Filled.AddToQueue, contentDescription = null)
+                                },
+                                text = { Text(stringResource(R.string.library_action_add_to_queue)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onAddToQueue()
+                                },
+                            )
+                        }
+                        if (onAddToPlaylist != null) {
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null)
+                                },
+                                text = { Text(stringResource(R.string.library_action_add_to_playlist)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onAddToPlaylist()
+                                },
+                            )
+                        }
                         DropdownMenuItem(
                             leadingIcon = {
                                 Icon(Icons.Filled.Info, contentDescription = null)
@@ -244,4 +307,181 @@ fun SongListItem(
             }
         }
     }
+}
+
+/** Shared M3E modal bottom sheet for picking a target playlist or creating a new one. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AddToPlaylistBottomSheet(
+    playlists: List<Playlist>,
+    onPickPlaylist: (Playlist) -> Unit,
+    onCreateNewPlaylist: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val haptic = rememberHaptics()
+    var showCreateDialog by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.library_picker_eyebrow),
+                    style = MidiPigeonThemeDefaults.expressiveType.eyebrow,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(R.string.library_picker_title),
+                    style = MidiPigeonThemeDefaults.expressiveType.headlineSmallEmphasized,
+                )
+            }
+
+            ExpressiveMorphingTonalButton(
+                onClick = {
+                    haptic(ExpressiveHaptic.Tap)
+                    showCreateDialog = true
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.library_playlist_new))
+            }
+
+            if (playlists.isNotEmpty()) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    itemsIndexed(playlists, key = { _, p -> p.id }) { idx, playlist ->
+                        ExpressiveGroupedRowSurface(
+                            index = idx,
+                            count = playlists.size,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            onClick = {
+                                haptic(ExpressiveHaptic.Confirm)
+                                onPickPlaylist(playlist)
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                ExpressiveShapeAvatar(
+                                    shape = ExpressiveShapeKind.Sunny,
+                                    size = 40.dp,
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.QueueMusic,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = playlist.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.library_song_count, playlist.songCount),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCreateDialog) {
+        PlaylistNameDialog(
+            title = stringResource(R.string.library_playlist_new),
+            initialName = "",
+            confirmLabel = stringResource(R.string.library_playlist_create_confirm),
+            onConfirm = { name ->
+                showCreateDialog = false
+                onCreateNewPlaylist(name)
+            },
+            onDismiss = { showCreateDialog = false },
+        )
+    }
+}
+
+/** Shared M3E dialog for creating or renaming a playlist. */
+@Composable
+internal fun PlaylistNameDialog(
+    title: String,
+    initialName: String,
+    confirmLabel: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val haptic = rememberHaptics()
+    var name by remember(initialName) { mutableStateOf(initialName) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = ExpressiveShapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = title,
+                style = MidiPigeonThemeDefaults.expressiveType.titleLargeEmphasized,
+            )
+        },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(stringResource(R.string.library_playlist_name_hint)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            ExpressiveMorphingButton(
+                onClick = {
+                    val trimmed = name.trim()
+                    if (trimmed.isNotEmpty()) {
+                        haptic(ExpressiveHaptic.Confirm)
+                        onConfirm(trimmed)
+                    }
+                },
+                enabled = name.isNotBlank(),
+                minHeight = 44.dp,
+            ) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.library_playlist_cancel))
+            }
+        },
+    )
 }

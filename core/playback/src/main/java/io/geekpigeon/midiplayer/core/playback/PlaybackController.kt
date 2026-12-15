@@ -6,15 +6,20 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.geekpigeon.midiplayer.core.data.LibraryRepository
 import io.geekpigeon.midiplayer.core.midi.EventType
 import io.geekpigeon.midiplayer.core.midi.MidiEvent
 import io.geekpigeon.midiplayer.core.midi.MidiFile
 import io.geekpigeon.midiplayer.core.midi.SmfParser
+import io.geekpigeon.midiplayer.core.model.PlayQueueEngine
+import io.geekpigeon.midiplayer.core.model.PlayQueueState
 import io.geekpigeon.midiplayer.core.model.PlaybackState
 import io.geekpigeon.midiplayer.core.model.PlaybackStatus
+import io.geekpigeon.midiplayer.core.model.RepeatMode
 import io.geekpigeon.midiplayer.core.synth.SynthEngine
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
@@ -26,29 +31,21 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 播放编排（T1.2/T1.5）：把「打开一个 MIDI 文档」到「引擎出声」串成全链路——
+ * 播放编排（T1.2/T1.5 + 完整播放队列）：把「打开一个 MIDI 文档」到「引擎出声」串成全链路——
  * SAF 读字节 → `SmfParser` 解析 → 扁平/排序/剔除 SYSEX → 音色库加载 →
- * `SynthEngine.prepare` → play。持有 :core:model 的 [PlaybackState]，供 UI 订阅。
+ * `SynthEngine.prepare` → play。持有 :core:model 的 [PlaybackState] 与 [PlayQueueState]。
  *
- * - 播放队列为进程内最小实现（T1.2 DoD：play/pause/seek/上下曲）：`openSong`
- *   追加在播放位置之后，`playQueue` 整列替换。
- * - 变速/变调直通引擎（`mp_set_tempo_scale` native 侧生效；移调走事件重变换）。
- * - SOLO/duck 在 [setChannel] 内求值 effective volume 后下发（plan §5）。
- * - 音色库解析顺序：显式路径（[setSoundFontPath]，设置项/测试注入）→
- *   `files/soundfonts/`（plan §6 落地位）→ 内置 assets `soundfonts/`
- *   （orchestrator 后续打包 FluidR3Mono 时的落地位，惰性复制到 files）。
- * - 播放完毕自动下一首：position 接近 duration 时步进。
- *
- * 前台/通知/媒体键由 [MidiPigeonMediaSessionService]（Media3）承担；音频焦点与
- * 拔耳机守护由 [PlaybackService] 持有（随会话服务绑定存活）。本类在 play 时
- * `startForegroundService` 拉起会话服务，焦点回调通过 [pause]/[setDucked] 回流。
+ * - 播放队列由 [PlayQueueEngine] 管理，支持：整列替换、单曲插入、下一首播放、队尾追加、
+ *   按索引跳播、上移/下移重排、移除、清空、顺序/列表循环/单曲循环、随机播放。
+ * - 队列变更自动持久化到 Room `play_queue` 表，循环/随机/当前下标保存到 SharedPreferences，
+ *   冷启动自动恢复队列（不自动出声，点播放即载入当前曲目）。
+ * - 播放完毕按当前循环/随机策略自动步进（按 loadToken 防重入，不丢 positionMs 更新）。
  */
 @Singleton
 class PlaybackController @Inject constructor(
@@ -57,6 +54,18 @@ class PlaybackController @Inject constructor(
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val queuePrefs by lazy {
+        context.getSharedPreferences(QUEUE_PREFS, Context.MODE_PRIVATE)
+    }
+    private val libraryRepository by lazy { LibraryRepository.create(context) }
+
+    private val queueLock = Any()
+    private val queueEngine = PlayQueueEngine()
+    @Volatile private var queueTouchedByUser = false
+
+    private val _queueState = MutableStateFlow(PlayQueueState())
+    /** 响应式播放队列状态（列表、当前下标、循环模式、随机模式）。 */
+    val queueState: StateFlow<PlayQueueState> = _queueState.asStateFlow()
 
     private val _state = MutableStateFlow(PlaybackState())
     /** UI 订阅入口：内部状态 + 引擎 positionMs 合并。 */
@@ -64,11 +73,11 @@ class PlaybackController @Inject constructor(
         combine(_state, engine.positionMs) { s, pos -> s.copy(positionMs = pos) }
             .stateIn(scope, SharingStarted.Eagerly, PlaybackState())
 
-    private val queue = mutableListOf<String>()
-    private var queueIndex = -1
-
     private var currentFile: MidiFile? = null
     private var loadedSoundFontPath: String? = null
+    private val loadTokenSeq = AtomicLong(0L)
+    @Volatile private var currentLoadToken = 0L
+    @Volatile private var autoAdvancedToken = -1L
 
     /** 【T3.4 可视化】当前曲目扁平事件流（已剔除 SYSEX、absMs 排序）。 */
     private val _currentEvents = MutableStateFlow<List<MidiEvent>>(emptyList())
@@ -85,26 +94,64 @@ class PlaybackController @Inject constructor(
     @Volatile var eventTap: ((List<MidiEvent>) -> Unit)? = null
 
     init {
+        val savedRepeat = runCatching {
+            RepeatMode.valueOf(queuePrefs.getString(KEY_REPEAT_MODE, RepeatMode.OFF.name)!!)
+        }.getOrDefault(RepeatMode.OFF)
+        val savedShuffle = queuePrefs.getBoolean(KEY_SHUFFLE, false)
+        val savedIndex = queuePrefs.getInt(KEY_CURRENT_INDEX, -1)
+
+        val initialQueue = synchronized(queueLock) {
+            queueEngine.setRepeatMode(savedRepeat)
+            queueEngine.setShuffleEnabled(savedShuffle)
+        }
+        _queueState.value = initialQueue
+        _state.update {
+            it.copy(
+                repeatMode = initialQueue.repeatMode,
+                shuffleEnabled = initialQueue.shuffleEnabled,
+            )
+        }
+
+        // 异步恢复持久化队列（仅在用户尚未操作队列时生效，不自动播放）。
+        scope.launch(Dispatchers.IO) {
+            val savedEntries = runCatching { libraryRepository.getPlayQueueSnapshot() }
+                .getOrDefault(emptyList())
+            if (savedEntries.isEmpty()) return@launch
+            val uris = savedEntries.map { it.songUri }
+            val restored = synchronized(queueLock) {
+                if (queueTouchedByUser) return@launch
+                queueEngine.restore(
+                    uris = uris,
+                    savedIndex = savedIndex,
+                    repeatMode = savedRepeat,
+                    shuffleEnabled = savedShuffle,
+                )
+            }
+            _queueState.value = restored
+        }
+
+        // 监听曲目播放到末尾，按循环/队列策略自动切歌（以 loadToken 去重，不再吞掉 positionMs）。
         scope.launch {
-            state
-                .distinctUntilChanged { a, b ->
-                    (a.status to a.currentSongUri) == (b.status to b.currentSongUri)
+            state.collect { s ->
+                val token = currentLoadToken
+                if (token > 0L &&
+                    s.status == PlaybackStatus.PLAYING &&
+                    s.durationMs > 0L &&
+                    s.positionMs >= s.durationMs - END_EPSILON_MS &&
+                    autoAdvancedToken != token
+                ) {
+                    autoAdvancedToken = token
+                    onTrackEnded()
                 }
-                .collect { s ->
-                    if (s.status == PlaybackStatus.PLAYING && s.durationMs > 0 &&
-                        s.positionMs >= s.durationMs - END_EPSILON_MS
-                    ) {
-                        skipToNext()
-                    }
-                }
+            }
         }
     }
 
     // ---- 打开 / 队列 ----
 
     /**
-     * T1.5：SAF 单文件打开（`content://…` 或 `file://…`）。读取、解析、
-     * 装载音色库、prepare；[autoPlay] 为 true（默认）时立即播放。
+     * T1.5：SAF 单文件打开（`content://…` 或 `file://…`）。若曲目已在队列中则直接跳转，
+     * 否则插到当前曲目之后并保留后续队列；[autoPlay] 为 true（默认）时立即播放。
      */
     fun openSong(uri: String, autoPlay: Boolean = true) {
         val current = _state.value.currentSongUri
@@ -113,45 +160,150 @@ class PlaybackController @Inject constructor(
             if (autoPlay) play()
             return
         }
-        synchronized(queue) {
-            when {
-                queueIndex < 0 || queue.isEmpty() -> {
-                    queue.clear(); queue.add(uri); queueIndex = 0
-                }
-                uri in queue -> queueIndex = queue.indexOf(uri)
-                else -> {
-                    // 点播新歌：插到当前之后，截掉其后旧尾部
-                    queue.subList(queueIndex + 1, queue.size).clear()
-                    queue.add(uri)
-                    queueIndex = queue.lastIndex
-                }
-            }
+        val snapshot = synchronized(queueLock) {
+            queueTouchedByUser = true
+            queueEngine.openSingle(uri)
         }
+        publishQueue(snapshot)
         scope.launch { loadInternal(uri, autoPlay) }
     }
 
-    /** 整列替换并播放（曲库「播放全部」等入口的接线点）。 */
-    fun playQueue(uris: List<String>, startIndex: Int = 0) {
+    /**
+     * 整列替换并播放（曲库「播放全部」「随机播放」、专辑/歌单点击等入口）。
+     * [shuffle] 为 null 时沿用当前随机开关；非 null 时切换随机状态。
+     */
+    fun playQueue(uris: List<String>, startIndex: Int = 0, shuffle: Boolean? = null) {
         if (uris.isEmpty()) return
-        synchronized(queue) {
-            queue.clear()
-            queue.addAll(uris)
-            queueIndex = startIndex.coerceIn(0, uris.lastIndex)
+        val snapshot = synchronized(queueLock) {
+            queueTouchedByUser = true
+            val effectiveShuffle = shuffle ?: queueEngine.snapshot().shuffleEnabled
+            queueEngine.replace(uris = uris, startIndex = startIndex, shuffle = effectiveShuffle)
         }
-        scope.launch { loadInternal(uris[queueIndex], autoPlay = true) }
+        publishQueue(snapshot)
+        val targetUri = snapshot.currentUri ?: return
+        scope.launch { loadInternal(targetUri, autoPlay = true) }
+    }
+
+    /** 跳转到当前播放队列的指定下标并播放（支持队列中存在重复 URI）。 */
+    fun playAtIndex(index: Int, autoPlay: Boolean = true) {
+        val (targetUri, snapshot) = synchronized(queueLock) {
+            queueTouchedByUser = true
+            val uri = queueEngine.jumpTo(index)
+            uri to queueEngine.snapshot()
+        }
+        if (targetUri == null) return
+        publishQueue(snapshot)
+        scope.launch { loadInternal(targetUri, autoPlay) }
+    }
+
+    /** 插入到当前播放曲目的下一首位置（「下一首播放」）。 */
+    fun enqueueNext(uri: String) {
+        val snapshot = synchronized(queueLock) {
+            queueTouchedByUser = true
+            queueEngine.enqueueNext(uri)
+        }
+        publishQueue(snapshot)
+    }
+
+    /** 追加单曲到队列尾部（「加入播放队列」）。 */
+    fun enqueueEnd(uri: String) = enqueueEnd(listOf(uri))
+
+    /** 批量追加曲目到队列尾部。 */
+    fun enqueueEnd(uris: List<String>) {
+        if (uris.isEmpty()) return
+        val snapshot = synchronized(queueLock) {
+            queueTouchedByUser = true
+            queueEngine.enqueueEnd(uris)
+        }
+        publishQueue(snapshot)
+    }
+
+    /** 从队列移除指定下标；若移除的是正在播放的曲目，自动切到下一首或清空播放态。 */
+    fun removeFromQueue(index: Int) {
+        val wasPlaying = _state.value.status == PlaybackStatus.PLAYING
+        val result = synchronized(queueLock) {
+            queueTouchedByUser = true
+            queueEngine.removeAt(index)
+        }
+        publishQueue(result.state)
+        if (result.removedCurrent) {
+            val next = result.nextUri
+            if (next != null) {
+                scope.launch { loadInternal(next, autoPlay = wasPlaying) }
+            } else {
+                stopAndResetIdle()
+            }
+        }
+    }
+
+    /** 调整队列曲目顺序（上移/下移），保持当前播放曲目索引同步。 */
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        val snapshot = synchronized(queueLock) {
+            queueTouchedByUser = true
+            queueEngine.move(fromIndex, toIndex)
+        }
+        publishQueue(snapshot)
+    }
+
+    /** 清空当前播放队列并停止播放。 */
+    fun clearQueue() {
+        val snapshot = synchronized(queueLock) {
+            queueTouchedByUser = true
+            queueEngine.clear()
+        }
+        publishQueue(snapshot)
+        stopAndResetIdle()
+    }
+
+    fun setRepeatMode(mode: RepeatMode) {
+        val snapshot = synchronized(queueLock) {
+            queueEngine.setRepeatMode(mode)
+        }
+        publishQueue(snapshot, persistItems = false)
+    }
+
+    fun cycleRepeatMode() {
+        val snapshot = synchronized(queueLock) {
+            queueEngine.cycleRepeatMode()
+        }
+        publishQueue(snapshot, persistItems = false)
+    }
+
+    fun setShuffleEnabled(enabled: Boolean) {
+        val snapshot = synchronized(queueLock) {
+            queueTouchedByUser = true
+            queueEngine.setShuffleEnabled(enabled)
+        }
+        publishQueue(snapshot)
+    }
+
+    fun toggleShuffle() {
+        val next = !queueState.value.shuffleEnabled
+        setShuffleEnabled(next)
     }
 
     /** T1.6：MediaSession Player 桥接用——队列快照（uri 列表 + 当前下标），单次加锁读取。 */
-    fun queueSnapshot(): Pair<List<String>, Int> = synchronized(queue) { queue.toList() to queueIndex }
+    fun queueSnapshot(): Pair<List<String>, Int> = synchronized(queueLock) {
+        val snap = queueEngine.snapshot()
+        snap.items to snap.currentIndex
+    }
+
+    /** 当前播放队列快照（兼容旧调用方）：(uri 列表, 当前索引)。 */
+    fun queue(): Pair<List<String>, Int> = queueSnapshot()
 
     // ---- 传输控制 ----
 
     fun play() {
-        if (_state.value.currentSongUri == null || _state.value.status == PlaybackStatus.LOADING) return
+        val current = _state.value
+        if (current.status == PlaybackStatus.LOADING) return
+        if (current.currentSongUri == null) {
+            // 冷启动恢复了持久化队列但尚未加载引擎：点播放时直接载入当前曲目。
+            val pendingUri = _queueState.value.currentUri ?: return
+            scope.launch { loadInternal(pendingUri, autoPlay = true) }
+            return
+        }
         engine.play()
         _state.update { it.copy(status = PlaybackStatus.PLAYING) }
-        // T1.6：通知/前台/媒体键由 Media3 MediaLibraryService 承担（替换 T1.2 最小通知）；
-        // 音频焦点/拔耳机守护仍由 PlaybackService 持有，随会话服务绑定存活。
         ContextCompat.startForegroundService(
             context,
             Intent(context, MidiPigeonMediaSessionService::class.java),
@@ -171,15 +323,19 @@ class PlaybackController @Inject constructor(
     fun seekTo(ms: Long) {
         val duration = _state.value.durationMs
         val target = if (duration > 0) ms.coerceIn(0L, duration) else ms.coerceAtLeast(0L)
+        if (duration <= 0L || target < duration - END_EPSILON_MS) {
+            autoAdvancedToken = -1L
+        }
         engine.seekTo(target)
         _state.update { it.copy(positionMs = target) }
     }
 
     fun skipToNext() {
-        val next: String?
-        synchronized(queue) {
-            next = if (queueIndex in 0 until queue.lastIndex) queue[++queueIndex] else null
+        val (next, snapshot) = synchronized(queueLock) {
+            val uri = queueEngine.advanceNext(userInitiated = true)
+            uri to queueEngine.snapshot()
         }
+        publishQueue(snapshot, persistItems = false)
         if (next != null) {
             scope.launch { loadInternal(next, autoPlay = true) }
         } else {
@@ -193,10 +349,11 @@ class PlaybackController @Inject constructor(
             seekTo(0L)
             return
         }
-        val prev: String?
-        synchronized(queue) {
-            prev = if (queueIndex > 0) queue[--queueIndex] else null
+        val (prev, snapshot) = synchronized(queueLock) {
+            val uri = queueEngine.advancePrevious()
+            uri to queueEngine.snapshot()
         }
+        publishQueue(snapshot, persistItems = false)
         if (prev != null) {
             scope.launch { loadInternal(prev, autoPlay = true) }
         } else {
@@ -228,11 +385,6 @@ class PlaybackController @Inject constructor(
         engine.setMasterVolume(volume)
     }
 
-    /** 当前播放队列快照（播放列表 UI 用）：(uri 列表, 当前索引)。 */
-    fun queue(): Pair<List<String>, Int> = synchronized(queue) {
-        queue.toList() to queueIndex
-    }
-
     fun setChannel(
         ch: Int,
         mute: Boolean,
@@ -242,10 +394,21 @@ class PlaybackController @Inject constructor(
         programOverride: Int?,
     ) {
         _state.update { s ->
-            s.copy(mixer = s.mixer.map { if (it.channel == ch) it.copy(
-                mute = mute, solo = solo, volume = volume, pan = pan,
-                programOverride = programOverride,
-            ) else it })
+            s.copy(
+                mixer = s.mixer.map {
+                    if (it.channel == ch) {
+                        it.copy(
+                            mute = mute,
+                            solo = solo,
+                            volume = volume,
+                            pan = pan,
+                            programOverride = programOverride,
+                        )
+                    } else {
+                        it
+                    }
+                },
+            )
         }
         applyChannel(ch, volume)
     }
@@ -273,8 +436,6 @@ class PlaybackController @Inject constructor(
         scope.launch {
             val sfPath = resolveSoundFontPath() ?: return@launch
             if (sfPath == loadedSoundFontPath) return@launch
-            // 先停输出流再换库：消除 prepare(rewind-0) 与 seek(原位置) 之间
-            // 音频回调从 0 重新派发的破绽窗口（用户反馈：切换音效后抽搐/复读）。
             if (_state.value.status == PlaybackStatus.PLAYING) engine.pause()
             engine.unloadSoundfont()
             engine.loadSoundfont(sfPath).onFailure { e ->
@@ -287,15 +448,74 @@ class PlaybackController @Inject constructor(
             engine.prepare(_currentEvents.value)
             reapplyMixer()
             seekTo(position)
-            // 末尾重新读取状态：换库期间用户可能点了暂停——用陈旧标志会
-            // 把刚暂停的歌重新播起来（用户反馈"暂停的时候还在播放"）。
             if (_state.value.status == PlaybackStatus.PLAYING) engine.play()
         }
     }
 
     // ---- internals ----
 
+    private fun onTrackEnded() {
+        val currentMode = _queueState.value.repeatMode
+        if (currentMode == RepeatMode.ONE) {
+            seekTo(0L)
+            play()
+            return
+        }
+        val (next, snapshot) = synchronized(queueLock) {
+            val uri = queueEngine.advanceNext(userInitiated = false)
+            uri to queueEngine.snapshot()
+        }
+        publishQueue(snapshot, persistItems = false)
+        if (next != null) {
+            scope.launch { loadInternal(next, autoPlay = true) }
+        } else {
+            seekTo(0L)
+            pause()
+        }
+    }
+
+    private fun stopAndResetIdle() {
+        engine.pause()
+        currentFile = null
+        currentLoadToken = 0L
+        autoAdvancedToken = -1L
+        _currentEvents.value = emptyList()
+        _state.update {
+            it.copy(
+                status = PlaybackStatus.IDLE,
+                currentSongUri = null,
+                positionMs = 0L,
+                durationMs = 0L,
+                error = null,
+            )
+        }
+    }
+
+    private fun publishQueue(snapshot: PlayQueueState, persistItems: Boolean = true) {
+        _queueState.value = snapshot
+        _state.update {
+            it.copy(
+                repeatMode = snapshot.repeatMode,
+                shuffleEnabled = snapshot.shuffleEnabled,
+            )
+        }
+        queuePrefs.edit()
+            .putInt(KEY_CURRENT_INDEX, snapshot.currentIndex)
+            .putString(KEY_REPEAT_MODE, snapshot.repeatMode.name)
+            .putBoolean(KEY_SHUFFLE, snapshot.shuffleEnabled)
+            .apply()
+        if (persistItems) {
+            val urisCopy = snapshot.items
+            scope.launch(Dispatchers.IO) {
+                runCatching { libraryRepository.replacePlayQueue(urisCopy) }
+            }
+        }
+    }
+
     private suspend fun loadInternal(uri: String, autoPlay: Boolean) {
+        val token = loadTokenSeq.incrementAndGet()
+        currentLoadToken = token
+        autoAdvancedToken = -1L
         _state.update { it.copy(status = PlaybackStatus.LOADING, error = null) }
         engine.pause()
 
@@ -308,6 +528,7 @@ class PlaybackController @Inject constructor(
                 Triple(file, events, sfPath)
             }
         }
+        if (currentLoadToken != token) return
         loaded.onFailure { e ->
             engine.pause()
             _state.update {
@@ -330,6 +551,7 @@ class PlaybackController @Inject constructor(
             loadedSoundFontPath = sfPath
         }
 
+        if (currentLoadToken != token) return
         engine.prepare(events)
         eventTap?.invoke(events)
         _currentEvents.value = events
@@ -342,7 +564,7 @@ class PlaybackController @Inject constructor(
                 positionMs = 0L,
             )
         }
-        if (autoPlay) play() // 会再次 engine.play()（幂等）并拉起前台服务
+        if (autoPlay) play()
     }
 
     private fun readAndParse(uri: String): MidiFile {
@@ -371,8 +593,6 @@ class PlaybackController @Inject constructor(
             ?.firstOrNull()
             ?.let { return it.absolutePath }
 
-        // 内置默认音色库（DP-5 FluidR3Mono，orchestrator 打包 assets）：
-        // 命中则惰性复制到 files/soundfonts/ 后走常规路径。
         val assetName = context.assets.list(SOUNDFONTS_DIR)
             ?.firstOrNull { it.substringAfterLast('.').lowercase() in SOUNDFONT_EXTS }
             ?: return null
@@ -395,6 +615,11 @@ class PlaybackController @Inject constructor(
     private fun reapplyMixer() = _state.value.mixer.forEach { applyChannel(it.channel, it.volume) }
 
     companion object {
+        private const val QUEUE_PREFS = "midipigeon_queue_prefs"
+        private const val KEY_CURRENT_INDEX = "current_index"
+        private const val KEY_REPEAT_MODE = "repeat_mode"
+        private const val KEY_SHUFFLE = "shuffle_enabled"
+
         private const val SOUNDFONTS_DIR = "soundfonts"
         private val SOUNDFONT_EXTS = setOf("sf2", "sf3")
         private const val DUCK_FACTOR = 0.3f

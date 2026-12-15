@@ -63,4 +63,34 @@
     <string name="library_detail_section_info">乐曲与文件信息</string>
     <string name="library_group_expand">展开分组</string>
     <string name="library_group_collapse">收起分组</string>
+
+    <!-- Playlists & queue actions (v1.1.1) -->
+    <string name="library_chip_playlists">播放列表（%1$d）</string>
+    <string name="library_action_play_all">播放全部</string>
+    <string name="library_action_shuffle_all">随机播放</string>
+    <string name="library_action_play_next">下一首播放</string>
+    <string name="library_action_add_to_queue">加入播放队列</string>
+    <string name="library_action_add_to_playlist">添加到播放列表…</string>
+    <string name="library_detail_add_to_playlist">加入歌单</string>
+    <string name="library_playlist_new">新建播放列表</string>
+    <string name="library_playlist_rename">重命名</string>
+    <string name="library_playlist_delete">删除播放列表</string>
+    <string name="library_playlist_remove_song">移出列表</string>
+    <string name="library_playlist_move_up">上移</string>
+    <string name="library_playlist_move_down">下移</string>
+    <string name="library_playlist_name_hint">播放列表名称</string>
+    <string name="library_playlist_create_confirm">创建</string>
+    <string name="library_playlist_rename_confirm">保存</string>
+    <string name="library_playlist_cancel">取消</string>
+    <string name="library_playlist_empty">还没有自定义播放列表</string>
+    <string name="library_playlist_empty_hint">创建专属播放列表，把喜欢的 MIDI 曲目整理在一起</string>
+    <string name="library_playlist_songs_empty">该列表暂无曲目，可在歌曲更多菜单中添加</string>
+    <string name="library_playlist_delete_title">删除播放列表？</string>
+    <string name="library_playlist_delete_body">将删除播放列表「%1$s」，不会删除本地 MIDI 文件。</string>
+    <string name="library_picker_title">添加到播放列表</string>
+    <string name="library_picker_eyebrow">选择目标</string>
+    <string name="library_toast_play_next">已添加到下一首播放</string>
+    <string name="library_toast_added_queue">已加入播放队列</string>
+    <string name="library_toast_added_playlist">已添加到「%1$s」</string>
+    <string name="library_toast_created_playlist">已创建播放列表「%1$s」</string>
 </resources>

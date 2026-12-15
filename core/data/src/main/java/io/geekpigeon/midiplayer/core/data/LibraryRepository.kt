@@ -7,6 +7,8 @@ import androidx.room.withTransaction
 import io.geekpigeon.midiplayer.core.data.db.AppDatabase
 import io.geekpigeon.midiplayer.core.data.db.MixerPresetEntity
 import io.geekpigeon.midiplayer.core.data.db.PlayQueueEntity
+import io.geekpigeon.midiplayer.core.data.db.PlaylistEntity
+import io.geekpigeon.midiplayer.core.data.db.PlaylistItemEntity
 import io.geekpigeon.midiplayer.core.data.db.SoundFontFileEntity
 import io.geekpigeon.midiplayer.core.data.db.SongEntity
 import io.geekpigeon.midiplayer.core.data.db.TrackEntity
@@ -17,12 +19,14 @@ import io.geekpigeon.midiplayer.core.data.saf.SafTreePermission
 import io.geekpigeon.midiplayer.core.data.scan.MidiTreeScanner
 import io.geekpigeon.midiplayer.core.model.ChannelMixerState
 import io.geekpigeon.midiplayer.core.model.PlayQueueEntry
+import io.geekpigeon.midiplayer.core.model.Playlist
 import io.geekpigeon.midiplayer.core.model.Song
 import io.geekpigeon.midiplayer.core.model.SongDetail
 import io.geekpigeon.midiplayer.core.model.SoundFontInfo
 import io.geekpigeon.midiplayer.core.model.TrackInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -182,16 +186,120 @@ class LibraryRepository(
     fun observePlayQueue(): Flow<List<PlayQueueEntry>> =
         db.playQueueDao().observeQueue().map { list -> list.map(PlayQueueEntity::toDomain) }
 
+    suspend fun getPlayQueueSnapshot(): List<PlayQueueEntry> =
+        db.playQueueDao().getQueueSnapshot().map(PlayQueueEntity::toDomain)
+
     suspend fun replacePlayQueue(songUris: List<String>) {
         db.withTransaction {
             db.playQueueDao().clear()
-            db.playQueueDao().insertAll(
-                songUris.mapIndexed { index, uri -> PlayQueueEntity(orderIndex = index, songUri = uri) }
-            )
+            if (songUris.isNotEmpty()) {
+                db.playQueueDao().insertAll(
+                    songUris.mapIndexed { index, uri -> PlayQueueEntity(orderIndex = index, songUri = uri) },
+                )
+            }
         }
     }
 
     suspend fun clearPlayQueue() = db.playQueueDao().clear()
+
+    // ---- Custom playlists ----
+
+    fun observePlaylists(): Flow<List<Playlist>> = combine(
+        db.playlistDao().observePlaylists(),
+        db.playlistDao().observeAllItems(),
+    ) { playlists, allItems ->
+        val grouped = allItems.groupBy { it.playlistId }
+        playlists.map { entity ->
+            Playlist(
+                id = entity.id,
+                name = entity.name,
+                songUris = grouped[entity.id].orEmpty().map { it.songUri },
+                createdAt = entity.createdAt,
+                updatedAt = entity.updatedAt,
+            )
+        }
+    }
+
+    suspend fun createPlaylist(name: String, songUris: List<String> = emptyList()): Long {
+        val trimmed = name.trim()
+        require(trimmed.isNotEmpty()) { "Playlist name cannot be blank" }
+        val now = System.currentTimeMillis()
+        return db.withTransaction {
+            val id = db.playlistDao().insertPlaylist(
+                PlaylistEntity(name = trimmed, createdAt = now, updatedAt = now),
+            )
+            if (songUris.isNotEmpty()) {
+                db.playlistDao().insertItems(
+                    songUris.mapIndexed { index, uri ->
+                        PlaylistItemEntity(playlistId = id, orderIndex = index, songUri = uri)
+                    },
+                )
+            }
+            id
+        }
+    }
+
+    suspend fun renamePlaylist(playlistId: Long, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
+        db.playlistDao().renamePlaylist(playlistId, trimmed, System.currentTimeMillis())
+    }
+
+    suspend fun deletePlaylist(playlistId: Long) {
+        db.playlistDao().deletePlaylist(playlistId)
+    }
+
+    suspend fun addSongsToPlaylist(playlistId: Long, songUris: List<String>) {
+        if (songUris.isEmpty()) return
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            val existing = db.playlistDao().getItemsForPlaylist(playlistId).map { it.songUri }
+            val merged = existing + songUris
+            db.playlistDao().deleteItemsForPlaylist(playlistId)
+            db.playlistDao().insertItems(
+                merged.mapIndexed { index, uri ->
+                    PlaylistItemEntity(playlistId = playlistId, orderIndex = index, songUri = uri)
+                },
+            )
+            db.playlistDao().touchPlaylist(playlistId, now)
+        }
+    }
+
+    suspend fun removeSongFromPlaylist(playlistId: Long, orderIndex: Int) {
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            val items = db.playlistDao().getItemsForPlaylist(playlistId).map { it.songUri }.toMutableList()
+            if (orderIndex !in items.indices) return@withTransaction
+            items.removeAt(orderIndex)
+            db.playlistDao().deleteItemsForPlaylist(playlistId)
+            if (items.isNotEmpty()) {
+                db.playlistDao().insertItems(
+                    items.mapIndexed { index, uri ->
+                        PlaylistItemEntity(playlistId = playlistId, orderIndex = index, songUri = uri)
+                    },
+                )
+            }
+            db.playlistDao().touchPlaylist(playlistId, now)
+        }
+    }
+
+    suspend fun moveSongInPlaylist(playlistId: Long, fromIndex: Int, toIndex: Int) {
+        if (fromIndex == toIndex) return
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            val items = db.playlistDao().getItemsForPlaylist(playlistId).map { it.songUri }.toMutableList()
+            if (fromIndex !in items.indices || toIndex !in items.indices) return@withTransaction
+            val moved = items.removeAt(fromIndex)
+            items.add(toIndex, moved)
+            db.playlistDao().deleteItemsForPlaylist(playlistId)
+            db.playlistDao().insertItems(
+                items.mapIndexed { index, uri ->
+                    PlaylistItemEntity(playlistId = playlistId, orderIndex = index, songUri = uri)
+                },
+            )
+            db.playlistDao().touchPlaylist(playlistId, now)
+        }
+    }
 
     companion object {
         private const val SQLITE_VARIABLE_LIMIT = 500

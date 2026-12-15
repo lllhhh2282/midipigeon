@@ -121,6 +121,45 @@ interface PlayQueueDao {
     @Query("SELECT * FROM play_queue ORDER BY orderIndex")
     fun observeQueue(): Flow<List<PlayQueueEntity>>
 
+    @Query("SELECT * FROM play_queue ORDER BY orderIndex")
+    suspend fun getQueueSnapshot(): List<PlayQueueEntity>
+
     @Query("DELETE FROM play_queue")
     suspend fun clear()
+}
+
+@Dao
+interface PlaylistDao {
+    @androidx.room.Insert
+    suspend fun insertPlaylist(playlist: PlaylistEntity): Long
+
+    @Query("SELECT * FROM playlists ORDER BY updatedAt DESC, id DESC")
+    fun observePlaylists(): Flow<List<PlaylistEntity>>
+
+    @Query("SELECT * FROM playlists WHERE id = :playlistId")
+    suspend fun getPlaylist(playlistId: Long): PlaylistEntity?
+
+    @Query("UPDATE playlists SET name = :name, updatedAt = :updatedAt WHERE id = :playlistId")
+    suspend fun renamePlaylist(playlistId: Long, name: String, updatedAt: Long)
+
+    @Query("UPDATE playlists SET updatedAt = :updatedAt WHERE id = :playlistId")
+    suspend fun touchPlaylist(playlistId: Long, updatedAt: Long)
+
+    @Query("DELETE FROM playlists WHERE id = :playlistId")
+    suspend fun deletePlaylist(playlistId: Long)
+
+    @Query("SELECT * FROM playlist_items ORDER BY playlistId, orderIndex")
+    fun observeAllItems(): Flow<List<PlaylistItemEntity>>
+
+    @Query("SELECT * FROM playlist_items WHERE playlistId = :playlistId ORDER BY orderIndex")
+    fun observeItemsForPlaylist(playlistId: Long): Flow<List<PlaylistItemEntity>>
+
+    @Query("SELECT * FROM playlist_items WHERE playlistId = :playlistId ORDER BY orderIndex")
+    suspend fun getItemsForPlaylist(playlistId: Long): List<PlaylistItemEntity>
+
+    @androidx.room.Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun insertItems(items: List<PlaylistItemEntity>)
+
+    @Query("DELETE FROM playlist_items WHERE playlistId = :playlistId")
+    suspend fun deleteItemsForPlaylist(playlistId: Long)
 }

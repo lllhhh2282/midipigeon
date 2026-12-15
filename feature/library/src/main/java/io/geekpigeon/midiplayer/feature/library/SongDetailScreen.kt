@@ -20,11 +20,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.AddToQueue
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueuePlayNext
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,6 +35,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,7 +47,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +67,7 @@ import io.geekpigeon.midiplayer.core.ui.components.ExpressiveEmptyState
 import io.geekpigeon.midiplayer.core.ui.components.ExpressiveGroupedRowSurface
 import io.geekpigeon.midiplayer.core.ui.components.ExpressiveMorphingButton
 import io.geekpigeon.midiplayer.core.ui.components.ExpressiveMorphingIconButton
+import io.geekpigeon.midiplayer.core.ui.components.ExpressiveMorphingTonalButton
 import io.geekpigeon.midiplayer.core.ui.components.ExpressiveSectionHeader
 import io.geekpigeon.midiplayer.core.ui.components.ExpressiveShapeAvatar
 import io.geekpigeon.midiplayer.core.ui.components.ExpressiveShapeKind
@@ -77,15 +86,18 @@ import io.geekpigeon.midiplayer.core.ui.theme.statePulse
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /**
  * T2.3 metadata detail page: favorite toggle, 0–5 star rating, parsed MIDI
- * metadata (拍号/调号/版权/歌词), track list and file stats (plan §7.3).
+ * metadata (拍号/调号/版权/歌词), track list, queue & playlist actions (plan §7.3).
  */
 @Composable
 fun SongDetailScreen(
     songUri: String,
     onSongSelected: (String) -> Unit = {},
+    onPlayNext: (String) -> Unit = {},
+    onAddToQueue: (String) -> Unit = {},
     onBack: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -102,6 +114,10 @@ fun SongDetailScreen(
             viewModel.markPlayed()
             onSongSelected(songUri)
         },
+        onPlayNext = { onPlayNext(songUri) },
+        onAddToQueue = { onAddToQueue(songUri) },
+        onAddToPlaylist = viewModel::addToPlaylist,
+        onCreatePlaylistWithSong = viewModel::createPlaylistWithSong,
         onToggleFavorite = viewModel::toggleFavorite,
         onSetRating = viewModel::setRating,
     )
@@ -120,19 +136,44 @@ internal fun SongDetailScreenContent(
     state: SongDetailUiState,
     onBack: () -> Unit,
     onPlay: () -> Unit,
+    onPlayNext: () -> Unit = {},
+    onAddToQueue: () -> Unit = {},
+    onAddToPlaylist: (Long) -> Unit = {},
+    onCreatePlaylistWithSong: (String) -> Unit = {},
     onToggleFavorite: () -> Unit,
     onSetRating: (Int) -> Unit,
 ) {
     val song = state.song
+    val context = LocalContext.current
     val haptic = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     var favTrigger by remember { mutableIntStateOf(0) }
+    var showPlaylistSheet by remember { mutableStateOf(false) }
     val backProgress = rememberPredictiveBackProgress(enabled = true, onBack = onBack)
+
+    fun showToast(message: String) {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
 
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
             .predictiveBack(backProgress.value),
         containerColor = MaterialTheme.colorScheme.surface,
+        snackbarHost = {
+            SnackbarHost(snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    shape = ExpressiveShapes.large,
+                    containerColor = MaterialTheme.colorScheme.inverseSurface,
+                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                )
+            }
+        },
         topBar = {
             TopAppBar(
                 title = {
@@ -290,6 +331,53 @@ internal fun SongDetailScreenContent(
                             contentDescription = null,
                             modifier = Modifier.iconMotion(favTrigger, IconMotion.Wiggle),
                         )
+                    }
+                }
+
+                // Queue & playlist quick actions
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ExpressiveMorphingTonalButton(
+                        onClick = {
+                            haptic(ExpressiveHaptic.Confirm)
+                            onPlayNext()
+                            showToast(context.getString(R.string.library_toast_play_next))
+                        },
+                        minHeight = 44.dp,
+                    ) {
+                        Icon(Icons.Filled.QueuePlayNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.library_action_play_next))
+                    }
+                    ExpressiveMorphingTonalButton(
+                        onClick = {
+                            haptic(ExpressiveHaptic.Confirm)
+                            onAddToQueue()
+                            showToast(context.getString(R.string.library_toast_added_queue))
+                        },
+                        minHeight = 44.dp,
+                    ) {
+                        Icon(Icons.Filled.AddToQueue, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.library_action_add_to_queue))
+                    }
+                    ExpressiveMorphingTonalButton(
+                        onClick = {
+                            haptic(ExpressiveHaptic.Tap)
+                            showPlaylistSheet = true
+                        },
+                        minHeight = 44.dp,
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.PlaylistAdd,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.library_detail_add_to_playlist))
                     }
                 }
 
@@ -521,6 +609,23 @@ internal fun SongDetailScreenContent(
                 Spacer(Modifier.height(16.dp))
             }
         }
+    }
+
+    if (showPlaylistSheet) {
+        AddToPlaylistBottomSheet(
+            playlists = state.playlists,
+            onPickPlaylist = { playlist ->
+                onAddToPlaylist(playlist.id)
+                showPlaylistSheet = false
+                showToast(context.getString(R.string.library_toast_added_playlist, playlist.name))
+            },
+            onCreateNewPlaylist = { name ->
+                onCreatePlaylistWithSong(name)
+                showPlaylistSheet = false
+                showToast(context.getString(R.string.library_toast_created_playlist, name))
+            },
+            onDismiss = { showPlaylistSheet = false },
+        )
     }
 }
 

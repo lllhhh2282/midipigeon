@@ -22,6 +22,7 @@ android {
 
 dependencies {
     implementation(project(":core:model"))
+    implementation(project(":core:data"))
     implementation(project(":core:midi"))
     implementation(project(":core:synth"))
     implementation(project(":core:ui"))

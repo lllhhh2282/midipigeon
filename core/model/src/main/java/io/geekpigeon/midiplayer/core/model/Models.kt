@@ -73,14 +73,51 @@ enum class SoundFontKind(val extensions: List<String>) {
     ;
 }
 
-/** Entry in the (flat, for now) play queue. */
+/** Entry in the persisted play queue. */
 data class PlayQueueEntry(
     val orderIndex: Int,
     val songUri: String,
 )
 
-/** Library browse node kinds for folder/album/artist trees. */
-enum class LibraryNodeType { ALL, FOLDER, ALBUM, ARTIST, FAVORITES, RECENT }
+/** Loop policy for the active play queue. */
+enum class RepeatMode {
+    OFF,
+    ALL,
+    ONE,
+    ;
+
+    fun next(): RepeatMode = when (this) {
+        OFF -> ALL
+        ALL -> ONE
+        ONE -> OFF
+    }
+}
+
+/** Reactive snapshot of the active playback queue and ordering modes. */
+data class PlayQueueState(
+    val items: List<String> = emptyList(),
+    val currentIndex: Int = -1,
+    val repeatMode: RepeatMode = RepeatMode.OFF,
+    val shuffleEnabled: Boolean = false,
+) {
+    val currentUri: String?
+        get() = items.getOrNull(currentIndex)
+}
+
+/** A user-created named playlist persisted in Room. */
+data class Playlist(
+    val id: Long = 0L,
+    val name: String,
+    val songUris: List<String> = emptyList(),
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+) {
+    val songCount: Int
+        get() = songUris.size
+}
+
+/** Library browse node kinds for folder/album/artist/playlist trees. */
+enum class LibraryNodeType { ALL, FOLDER, ALBUM, ARTIST, FAVORITES, RECENT, PLAYLIST }
 
 data class LibraryNode(
     val type: LibraryNodeType,
@@ -102,6 +139,8 @@ data class PlaybackState(
     val durationMs: Long = 0L,
     val tempoScale: Float = 1f,
     val transpose: Int = 0,
+    val repeatMode: RepeatMode = RepeatMode.OFF,
+    val shuffleEnabled: Boolean = false,
     val mixer: List<ChannelMixerState> = (0..15).map { ChannelMixerState(it) },
     val error: String? = null,
 )

@@ -86,6 +86,10 @@ class MediaLibraryBrowseCallback(
                 library.observeFavorites().first().map(::songItem)
             parentId == NODE_ALL ->
                 library.observeSongs().first().map(::songItem)
+            parentId == NODE_PLAYLISTS ->
+                library.observePlaylists().first().map {
+                    groupItem(PLAYLIST_PREFIX + it.id, it.name)
+                }
             parentId == NODE_ALBUMS ->
                 library.observeAlbums().first().map {
                     groupItem(ALBUM_PREFIX + it, it)
@@ -94,6 +98,16 @@ class MediaLibraryBrowseCallback(
                 library.observeArtists().first().map {
                     groupItem(ARTIST_PREFIX + it, it)
                 }
+            parentId.startsWith(PLAYLIST_PREFIX) -> {
+                val id = parentId.removePrefix(PLAYLIST_PREFIX).toLongOrNull()
+                if (id == null) {
+                    emptyList()
+                } else {
+                    val pl = library.observePlaylists().first().firstOrNull { it.id == id }
+                    val byUri = library.observeSongs().first().associateBy { it.uri }
+                    pl?.songUris.orEmpty().mapNotNull { uri -> byUri[uri]?.let(::songItem) }
+                }
+            }
             parentId.startsWith(ALBUM_PREFIX) ->
                 library.observeAlbumSongs(parentId.removePrefix(ALBUM_PREFIX)).first().map(::songItem)
             parentId.startsWith(ARTIST_PREFIX) ->
@@ -110,20 +124,24 @@ class MediaLibraryBrowseCallback(
     private fun rootChildren(): List<MediaItem> = listOf(
         nodeItem(NODE_RECENT, RECENT_TITLE, MediaMetadata.FOLDER_TYPE_TITLES),
         nodeItem(NODE_FAVORITES, FAVORITES_TITLE, MediaMetadata.FOLDER_TYPE_TITLES),
+        nodeItem(NODE_PLAYLISTS, PLAYLISTS_TITLE, MediaMetadata.FOLDER_TYPE_PLAYLISTS),
         nodeItem(NODE_ALL, ALL_TITLE, MediaMetadata.FOLDER_TYPE_TITLES),
         nodeItem(NODE_ALBUMS, ALBUMS_TITLE, MediaMetadata.FOLDER_TYPE_ALBUMS),
         nodeItem(NODE_ARTISTS, ARTISTS_TITLE, MediaMetadata.FOLDER_TYPE_ARTISTS),
     )
 
-    /** 已知节点 id（含 album/artist 分组）→ 可浏览 MediaItem；songUri 等返回 null。 */
+    /** 已知节点 id（含 album/artist/playlist 分组）→ 可浏览 MediaItem；songUri 等返回 null。 */
     private fun nodeItem(mediaId: String): MediaItem? = when (mediaId) {
         NODE_ROOT -> rootItem()
         NODE_RECENT -> nodeItem(NODE_RECENT, RECENT_TITLE, MediaMetadata.FOLDER_TYPE_TITLES)
         NODE_FAVORITES -> nodeItem(NODE_FAVORITES, FAVORITES_TITLE, MediaMetadata.FOLDER_TYPE_TITLES)
+        NODE_PLAYLISTS -> nodeItem(NODE_PLAYLISTS, PLAYLISTS_TITLE, MediaMetadata.FOLDER_TYPE_PLAYLISTS)
         NODE_ALL -> nodeItem(NODE_ALL, ALL_TITLE, MediaMetadata.FOLDER_TYPE_TITLES)
         NODE_ALBUMS -> nodeItem(NODE_ALBUMS, ALBUMS_TITLE, MediaMetadata.FOLDER_TYPE_ALBUMS)
         NODE_ARTISTS -> nodeItem(NODE_ARTISTS, ARTISTS_TITLE, MediaMetadata.FOLDER_TYPE_ARTISTS)
         else -> when {
+            mediaId.startsWith(PLAYLIST_PREFIX) ->
+                groupItem(mediaId, mediaId.removePrefix(PLAYLIST_PREFIX))
             mediaId.startsWith(ALBUM_PREFIX) ->
                 groupItem(mediaId, mediaId.removePrefix(ALBUM_PREFIX))
             mediaId.startsWith(ARTIST_PREFIX) ->
@@ -200,16 +218,19 @@ class MediaLibraryBrowseCallback(
         const val NODE_ROOT = "root"
         const val NODE_RECENT = "recent"
         const val NODE_FAVORITES = "favorites"
+        const val NODE_PLAYLISTS = "playlists"
         const val NODE_ALL = "all"
         const val NODE_ALBUMS = "albums"
         const val NODE_ARTISTS = "artists"
 
+        private const val PLAYLIST_PREFIX = "playlist/"
         private const val ALBUM_PREFIX = "album/"
         private const val ARTIST_PREFIX = "artist/"
 
         private const val ROOT_TITLE = "MIDIPigeon"
         private const val RECENT_TITLE = "最近播放"
         private const val FAVORITES_TITLE = "收藏"
+        private const val PLAYLISTS_TITLE = "播放列表"
         private const val ALL_TITLE = "全部曲目"
         private const val ALBUMS_TITLE = "专辑"
         private const val ARTISTS_TITLE = "艺术家"

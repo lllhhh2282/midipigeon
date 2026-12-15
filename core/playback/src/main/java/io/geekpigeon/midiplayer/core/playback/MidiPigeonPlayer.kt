@@ -15,10 +15,12 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import io.geekpigeon.midiplayer.core.model.PlaybackState
 import io.geekpigeon.midiplayer.core.model.PlaybackStatus
+import io.geekpigeon.midiplayer.core.model.RepeatMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -71,7 +73,7 @@ class MidiPigeonPlayer(
 
     init {
         scope.launch {
-            controller.state.collect { s ->
+            combine(controller.state, controller.queueState) { s, _ -> s }.collect { s ->
                 snapshot = buildSnapshot(s)
                 invalidateState()
                 resolvePendingTitles()
@@ -128,7 +130,7 @@ class MidiPigeonPlayer(
                 // 队尾 ignoreSeek 等情况：无明确目标，不动作。
                 mediaItemIndex == C.INDEX_UNSET -> Unit
                 mediaItemIndex != currentMediaItemIndex && mediaItemIndex in lastQueue.indices ->
-                    controller.openSong(lastQueue[mediaItemIndex])
+                    controller.playAtIndex(mediaItemIndex)
                 positionMs == C.TIME_UNSET -> controller.seekTo(0L)
                 else -> controller.seekTo(positionMs)
             }
@@ -147,6 +149,21 @@ class MidiPigeonPlayer(
         return Futures.immediateVoidFuture()
     }
 
+    override fun handleSetRepeatMode(repeatMode: Int): ListenableFuture<*> {
+        val mapped = when (repeatMode) {
+            Player.REPEAT_MODE_ONE -> RepeatMode.ONE
+            Player.REPEAT_MODE_ALL -> RepeatMode.ALL
+            else -> RepeatMode.OFF
+        }
+        controller.setRepeatMode(mapped)
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleSetShuffleModeEnabled(shuffleModeEnabled: Boolean): ListenableFuture<*> {
+        controller.setShuffleEnabled(shuffleModeEnabled)
+        return Futures.immediateVoidFuture()
+    }
+
     override fun handleStop(): ListenableFuture<*> {
         controller.pause()
         controller.seekTo(0L)
@@ -161,12 +178,15 @@ class MidiPigeonPlayer(
     // ---- 快照构建 ----
 
     private fun buildSnapshot(s: PlaybackState): State {
-        val (queue, queueIndex) = controller.queueSnapshot()
+        val queueState = controller.queueState.value
+        val queue = queueState.items
+        val queueIndex = queueState.currentIndex
         lastQueue = queue
-        val currentUri = s.currentSongUri
-        val currentIndex = currentUri
-            ?.let { uri -> queue.indexOf(uri).takeIf { it >= 0 } ?: queueIndex }
-            ?: C.INDEX_UNSET
+        val currentIndex = when {
+            queueIndex in queue.indices -> queueIndex
+            s.currentSongUri != null -> queue.indexOf(s.currentSongUri).takeIf { it >= 0 } ?: C.INDEX_UNSET
+            else -> C.INDEX_UNSET
+        }
 
         val playlist = ImmutableList.builder<MediaItemData>()
         queue.forEachIndexed { index, uri ->
@@ -182,7 +202,7 @@ class MidiPigeonPlayer(
                 )
                 .build()
             playlist.add(
-                MediaItemData.Builder(uri)
+                MediaItemData.Builder("$index:$uri")
                     .setMediaItem(item)
                     .setDurationUs(
                         if (index == currentIndex && s.durationMs > 0) s.durationMs * 1000
@@ -216,15 +236,25 @@ class MidiPigeonPlayer(
             .add(Player.COMMAND_SEEK_TO_DEFAULT_POSITION)
             .add(Player.COMMAND_SET_MEDIA_ITEM)
             .add(Player.COMMAND_CHANGE_MEDIA_ITEMS)
+            .add(Player.COMMAND_SET_REPEAT_MODE)
+            .add(Player.COMMAND_SET_SHUFFLE_MODE)
             .add(Player.COMMAND_GET_METADATA)
             .add(Player.COMMAND_GET_CURRENT_MEDIA_ITEM)
             .add(Player.COMMAND_GET_TIMELINE)
             .build()
 
+        val media3Repeat = when (queueState.repeatMode) {
+            RepeatMode.OFF -> Player.REPEAT_MODE_OFF
+            RepeatMode.ALL -> Player.REPEAT_MODE_ALL
+            RepeatMode.ONE -> Player.REPEAT_MODE_ONE
+        }
+
         return State.Builder()
             .setAvailableCommands(commands)
             .setPlaylist(playlist.build())
             .setCurrentMediaItemIndex(currentIndex)
+            .setRepeatMode(media3Repeat)
+            .setShuffleModeEnabled(queueState.shuffleEnabled)
             .setPlayWhenReady(playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackState(playbackState)
             .setIsLoading(isLoading)

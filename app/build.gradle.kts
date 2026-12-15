@@ -14,8 +14,8 @@ android {
         applicationId = "io.geekpigeon.midiplayer"
         minSdk = 28
         targetSdk = 37
-        versionCode = 10100
-        versionName = "1.1.0"
+        versionCode = 10101
+        versionName = "1.1.1"
         // T1.3 W-int: runner for the single instrumented smoke test (plan §13)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

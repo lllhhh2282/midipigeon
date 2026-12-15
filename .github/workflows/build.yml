@@ -36,7 +36,7 @@ jobs:
 
       - name: assembleDebug + JVM tests + lint
         run: |
-          ./gradlew :app:assembleDebug :core:midi:test :app:lintDebug \
+          ./gradlew :app:assembleDebug :core:model:test :core:midi:test :app:lintDebug \
             --console=plain
 
       - name: Upload test report
