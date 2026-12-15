@@ -2,6 +2,7 @@
 package io.geekpigeon.midiplayer.feature.library
 
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.geekpigeon.midiplayer.core.data.LibraryRepository
@@ -15,6 +16,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.text.Collator
+import java.util.Locale
 
 /** One browsable group on the album / artist / folder tabs. */
 data class LibraryGroup(
@@ -38,6 +41,8 @@ data class LibraryUiState(
     val favorites: List<Song> = emptyList(),
     val recent: List<Song> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
+    /** False until the first database emission, so pages can avoid flashing an empty state. */
+    val isLoaded: Boolean = true,
 ) {
     val albums: List<LibraryGroup>
         get() = songs.mapNotNull { it.album }
@@ -76,13 +81,8 @@ class LibraryViewModel(
 
     private val _scan = MutableStateFlow(ScanState(hasGrantedTree = saf.hasGrantedTree()))
 
-    /** 全局「显示文件名」状态流（与设置页、播放页、系统播放状态实时联动）。 */
+    /** 全局「显示文件名」状态流（只读；开关位于设置页）。 */
     val showFilename: StateFlow<Boolean> = uiPrefs.showFilenameFlow
-
-    /** Toggle between decoded file name and song title globally. */
-    fun toggleFilenameDisplay() {
-        uiPrefs.setShowFilename(!showFilename.value)
-    }
 
     val uiState: StateFlow<LibraryUiState> = combine(
         _scan,
@@ -100,11 +100,12 @@ class LibraryViewModel(
             favorites = favorites,
             recent = recent,
             playlists = playlists,
+            isLoaded = true,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = LibraryUiState(hasGrantedTree = saf.hasGrantedTree()),
+        initialValue = LibraryUiState(hasGrantedTree = saf.hasGrantedTree(), isLoaded = false),
     )
 
     /** Persist a tree picked via ACTION_OPEN_DOCUMENT_TREE, then sync it. */
@@ -129,6 +130,12 @@ class LibraryViewModel(
 
     fun toggleFavorite(song: Song) {
         viewModelScope.launch { repository.setFavorite(song.uri, !song.isFavorite) }
+    }
+
+    /** Batch favorite / unfavorite (multi-select). */
+    fun setFavorite(uris: List<String>, favorite: Boolean) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch { uris.forEach { repository.setFavorite(it, favorite) } }
     }
 
     fun markPlayed(song: Song) {
@@ -167,6 +174,14 @@ class LibraryViewModel(
         }
     }
 
+    /** Batch add (multi-select), preserving [songUris] order. */
+    fun addSongsToPlaylist(playlistId: Long, songUris: List<String>) {
+        if (songUris.isEmpty()) return
+        viewModelScope.launch {
+            repository.addSongsToPlaylist(playlistId, songUris)
+        }
+    }
+
     fun removeSongFromPlaylist(playlistId: Long, orderIndex: Int) {
         viewModelScope.launch {
             repository.removeSongFromPlaylist(playlistId, orderIndex)
@@ -177,5 +192,55 @@ class LibraryViewModel(
         viewModelScope.launch {
             repository.moveSongInPlaylist(playlistId, fromIndex, toIndex)
         }
+    }
+}
+
+/** Sort options for the 歌曲 view and search results. */
+enum class LibrarySortOrder(@StringRes val labelRes: Int) {
+    TITLE(R.string.library_sort_title),
+    ARTIST(R.string.library_sort_artist),
+    DURATION(R.string.library_sort_duration),
+    RECENTLY_ADDED(R.string.library_sort_added),
+    RATING(R.string.library_sort_rating),
+    ;
+
+    companion object {
+        fun fromName(name: String?): LibrarySortOrder =
+            entries.firstOrNull { it.name == name } ?: TITLE
+    }
+}
+
+/**
+ * Sorts songs for display. Text keys use a Chinese collator (pinyin order) and respect the
+ * global filename display preference so the visible headline is what gets sorted.
+ * Title / artist / duration are ascending; recently added and rating put the newest/highest first.
+ */
+internal fun List<Song>.sortedFor(order: LibrarySortOrder, showFilename: Boolean): List<Song> {
+    val collator = Collator.getInstance(Locale.CHINESE)
+    val nameOf: (Song) -> String = { if (showFilename) songFilename(it) else it.title }
+    val byName = Comparator<Song> { a, b -> collator.compare(nameOf(a), nameOf(b)) }
+    return when (order) {
+        LibrarySortOrder.TITLE -> sortedWith(byName)
+        LibrarySortOrder.ARTIST -> sortedWith(
+            compareBy<Song> { it.artist.isNullOrBlank() }
+                .thenComparator { a, b -> collator.compare(a.artist.orEmpty(), b.artist.orEmpty()) }
+                .then(byName),
+        )
+        LibrarySortOrder.DURATION -> sortedWith(compareBy<Song> { it.durationMs }.then(byName))
+        LibrarySortOrder.RECENTLY_ADDED -> sortedWith(compareByDescending<Song> { it.addedAt }.then(byName))
+        LibrarySortOrder.RATING -> sortedWith(compareByDescending<Song> { it.rating }.then(byName))
+    }
+}
+
+/**
+ * Case-insensitive library search across title, artist, album and decoded file name.
+ * Whitespace-separated terms must all match (each term may match a different field).
+ */
+internal fun List<Song>.filterByQuery(query: String): List<Song> {
+    val terms = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (terms.isEmpty()) return this
+    return filter { song ->
+        val fields = listOfNotNull(song.title, song.artist, song.album, songFilename(song))
+        terms.all { term -> fields.any { it.contains(term, ignoreCase = true) } }
     }
 }

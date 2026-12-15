@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -89,9 +90,12 @@ import io.geekpigeon.midiplayer.core.ui.theme.statePulse
  * 音色库管理页（plan §6）：列表项 = 文件名/大小/格式(sf2|sf3)/来源(files|assets)/
  * 激活态；操作 = SAF 导入（OpenDocument 复制进 files/soundfonts/）、删除
  * （assets 内置禁删）、激活（PlaybackController.setSoundFontPath + 内存记录）。
+ *
+ * 音色库已降为设置子页：[onBack] 非空时在顶栏显示返回箭头。
  */
 @Composable
 fun SoundFontScreen(
+    onBack: (() -> Unit)? = null,
     playbackController: PlaybackController? = null,
 ) {
     val appContext = LocalContext.current.applicationContext
@@ -121,6 +125,7 @@ fun SoundFontScreen(
     SoundFontScreenContent(
         state = state,
         snackbarHostState = snackbarHostState,
+        onBack = onBack,
         onImportClick = { importLauncher.launch(arrayOf("*/*")) },
         onRefreshClick = viewModel::refresh,
         onActivate = viewModel::activate,
@@ -133,6 +138,7 @@ fun SoundFontScreen(
 internal fun SoundFontScreenContent(
     state: SoundFontUiState,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    onBack: (() -> Unit)? = null,
     onImportClick: () -> Unit = {},
     onRefreshClick: () -> Unit = {},
     onActivate: (SoundFontItem) -> Unit = {},
@@ -161,6 +167,16 @@ internal fun SoundFontScreenContent(
                         text = stringResource(R.string.soundfont_title),
                         style = MidiPigeonThemeDefaults.expressiveType.headlineLargeEmphasized,
                     )
+                },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.soundfont_back),
+                            )
+                        }
+                    }
                 },
                 actions = {
                     ExpressiveMorphingIconButton(
@@ -607,6 +623,7 @@ private fun SoundFontScreenLightPreview() {
     MidiPigeonTheme(darkTheme = false, dynamicColor = false) {
         SoundFontScreenContent(
             state = SoundFontUiState(items = items, activeName = items[1].name),
+            onBack = {},
         )
     }
 }

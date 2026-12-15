@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.mutableIntStateOf
 import dagger.hilt.android.AndroidEntryPoint
 import io.geekpigeon.midiplayer.core.playback.PlaybackController
 import io.geekpigeon.midiplayer.core.ui.theme.MidiPigeonTheme
@@ -19,15 +20,19 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var playbackController: PlaybackController
 
+    /** Bumped whenever an external MIDI file is opened so the shell expands Now Playing. */
+    private val openNowPlayingSignal = mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             MidiPigeonTheme {
-                MidiPigeonNavHost()
+                MidiPigeonNavHost(openNowPlayingSignal = openNowPlayingSignal.intValue)
             }
         }
-        handleMidiIntent(intent)
+        // Only on a fresh launch: a configuration change must not re-open (and restart) the file.
+        if (savedInstanceState == null) handleMidiIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -44,5 +49,6 @@ class MainActivity : ComponentActivity() {
         } ?: return
         if (uri.scheme != "content" && uri.scheme != "file") return
         playbackController.openSong(uri.toString())
+        openNowPlayingSignal.intValue += 1
     }
 }

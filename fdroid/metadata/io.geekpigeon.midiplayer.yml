@@ -101,3 +101,16 @@ Builds:
     gradle:
       - yes
     prebuild: bash native/build_all.sh
+
+  - versionName: 1.2.0
+    versionCode: 10200
+    commit: v1.2.0
+    timeout: 3600
+    sudo:
+      - apt-get update
+      - apt-get install -y build-essential python3-pip ninja-build pkg-config cmake zip unzip patch
+      - pip3 install --break-system-packages meson packaging
+    ndk: r27
+    gradle:
+      - yes
+    prebuild: bash native/build_all.sh

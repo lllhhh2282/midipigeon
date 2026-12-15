@@ -2,6 +2,8 @@
 package io.geekpigeon.midiplayer.feature.library
 
 import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,12 +23,15 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddToQueue
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.QueuePlayNext
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.DropdownMenu
@@ -50,6 +55,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.geekpigeon.midiplayer.core.model.Playlist
@@ -117,7 +124,13 @@ fun formatKeySignature(sf: Int, major: Boolean, majorLabel: String, minorLabel: 
  * M3E grouped song row: Clover4/SoftBurst shape avatar, bold title, supporting meta + tabular
  * duration pill, animated favorite heart toggle, and overflow menu (play next, add to queue,
  * add to playlist, song detail).
+ *
+ * Multi-select (optional): pass [onLongClick] to let a long-press enter selection mode (exposed to
+ * TalkBack as a custom long-click action). While [selectionMode] is true the row toggles on tap,
+ * shows a check indicator instead of the favorite/overflow actions, tints to the selected
+ * container and reports the `selected` semantics state.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SongListItem(
     song: Song,
@@ -132,46 +145,68 @@ fun SongListItem(
     onPlayNext: (() -> Unit)? = null,
     onAddToQueue: (() -> Unit)? = null,
     onAddToPlaylist: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
 ) {
     val haptic = rememberHaptics()
     var menuOpen by remember { mutableStateOf(false) }
     var favTapTrigger by remember { mutableIntStateOf(0) }
     val secondaryMeta = song.artist ?: song.album
+    val useCombinedClick = onLongClick != null || selectionMode
+    val isSelected = selectionMode && selected
+    val longClickLabel = stringResource(R.string.library_select_action)
 
     ExpressiveGroupedRowSurface(
         index = index,
         count = count,
         containerColor = containerColor,
-        onClick = onClick,
+        selected = isSelected,
+        onClick = if (useCombinedClick) null else onClick,
         modifier = modifier,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (useCombinedClick) {
+                        Modifier.combinedClickable(
+                            onClick = onClick,
+                            onLongClick = onLongClick,
+                            onLongClickLabel = if (onLongClick != null && !selectionMode) longClickLabel else null,
+                            hapticFeedbackEnabled = false,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
+                .then(
+                    if (selectionMode) Modifier.semantics { this.selected = isSelected } else Modifier,
+                )
                 .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             ExpressiveShapeAvatar(
-                shape = if (song.isFavorite) {
-                    ExpressiveShapeKind.SoftBurst
-                } else {
-                    ExpressiveShapeKind.Clover4
+                shape = when {
+                    isSelected -> ExpressiveShapeKind.Cookie6
+                    song.isFavorite -> ExpressiveShapeKind.SoftBurst
+                    else -> ExpressiveShapeKind.Clover4
                 },
                 size = 44.dp,
-                containerColor = if (song.isFavorite) {
-                    MaterialTheme.colorScheme.tertiaryContainer
-                } else {
-                    MaterialTheme.colorScheme.secondaryContainer
+                containerColor = when {
+                    isSelected -> MaterialTheme.colorScheme.primary
+                    song.isFavorite -> MaterialTheme.colorScheme.tertiaryContainer
+                    else -> MaterialTheme.colorScheme.secondaryContainer
                 },
-                contentColor = if (song.isFavorite) {
-                    MaterialTheme.colorScheme.onTertiaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSecondaryContainer
+                contentColor = when {
+                    isSelected -> MaterialTheme.colorScheme.onPrimary
+                    song.isFavorite -> MaterialTheme.colorScheme.onTertiaryContainer
+                    else -> MaterialTheme.colorScheme.onSecondaryContainer
                 },
             ) {
                 Icon(
-                    imageVector = Icons.Filled.MusicNote,
+                    imageVector = if (isSelected) Icons.Filled.Check else Icons.Filled.MusicNote,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                 )
@@ -208,6 +243,22 @@ fun SongListItem(
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+
+            if (selectionMode) {
+                // Decorative check indicator; the selected state is announced via row semantics.
+                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                return@Row
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -314,6 +365,8 @@ internal fun AddToPlaylistBottomSheet(
     onPickPlaylist: (Playlist) -> Unit,
     onCreateNewPlaylist: (String) -> Unit,
     onDismiss: () -> Unit,
+    /** Number of songs being added; when > 1 the eyebrow reads "已选 n 首" (multi-select batch). */
+    songCount: Int = 1,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = rememberHaptics()
@@ -336,7 +389,11 @@ internal fun AddToPlaylistBottomSheet(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = stringResource(R.string.library_picker_eyebrow),
+                    text = if (songCount > 1) {
+                        stringResource(R.string.library_selection_count, songCount)
+                    } else {
+                        stringResource(R.string.library_picker_eyebrow)
+                    },
                     style = MidiPigeonThemeDefaults.expressiveType.eyebrow,
                     color = MaterialTheme.colorScheme.primary,
                 )

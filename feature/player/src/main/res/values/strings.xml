@@ -6,7 +6,7 @@
     <string name="player_play">播放</string>
     <string name="player_pause">暂停</string>
     <string name="player_volume">音量</string>
-    <string name="player_queue">播放列表</string>
+    <string name="player_queue">播放队列</string>
     <string name="player_queue_empty">队列是空的</string>
     <string name="player_export">导出为音频</string>
     <string name="player_export_choose_format">选择导出格式，后台渲染完成后会通过通知提醒</string>
@@ -68,4 +68,27 @@
     <string name="player_playlist_delete_confirm_title">删除播放列表？</string>
     <string name="player_playlist_delete_confirm_body">将删除播放列表「%1$s」，不会删除本地 MIDI 文件。</string>
     <string name="player_show_filename">显示文件名</string>
+
+    <!-- UX refactor: Now Playing / mini player / sound sheet -->
+    <string name="player_now_playing_eyebrow">正在播放</string>
+    <string name="player_collapse">收起播放页</string>
+    <string name="player_more">更多选项</string>
+    <string name="player_song_detail">歌曲详情</string>
+    <string name="player_sound_settings">音色库与均衡器</string>
+    <string name="player_sound_settings_hint">在设置中切换音色库、调整 EQ 预设</string>
+    <string name="player_idle_hint">去曲库选一首 MIDI 文件，播放会从这里继续</string>
+    <string name="player_idle_action">去曲库选歌</string>
+    <string name="player_ctrl_queue">队列</string>
+    <string name="player_ctrl_sound">调音</string>
+    <string name="player_sound_eyebrow">实时调音</string>
+    <string name="player_sound_title">速度、移调与音量</string>
+    <string name="player_sound_reset_all">全部重置</string>
+    <string name="player_queue_title">播放队列 · %1$d 首</string>
+    <string name="player_queue_clear_confirm_title">清空播放队列？</string>
+    <string name="player_queue_clear_confirm_body">队列中的 %1$d 首曲目会被移除，曲库与播放列表不受影响。</string>
+    <string name="player_toast_saved_playlist">已保存为播放列表「%1$s」</string>
+    <string name="player_toast_queue_cleared">已清空播放队列</string>
+    <string name="player_toast_export_started">已开始导出，完成后会通知你</string>
+    <string name="mini_player_expand">打开正在播放</string>
+    <string name="mini_player_label">迷你播放器：%1$s</string>
 </resources>

@@ -26,6 +26,7 @@ import kotlinx.coroutines.withContext
  * - [soundFontName]：默认音色库当前生效回显；null = 自动（控制器默认解析顺序）。
  *   显式选择以 [SoundFontSelection] 为准；否则按控制器解析顺序推断
  *   （files/soundfonts/ 首个 → 内置 assets），与 PlaybackController 一致。
+ * - [openPlayerOnPlay]：点歌后是否展开全屏播放页（[DisplayPrefs]，默认关闭）。
  * - [transposeDrums]：「移调作用打击乐」开关（契约 B setTransposePolicy，默认豁免=false）。
  * - [eqPreset]：当前生效 EQ 预设（高亮用；记录于 [EqPresetSelection]）。
  * - [versionName] / [licensesText]：关于页数据。
@@ -35,6 +36,7 @@ data class SettingsUiState(
     val soundFontName: String? = null,
     val transposeDrums: Boolean = false,
     val showFilename: Boolean = false,
+    val openPlayerOnPlay: Boolean = false,
     val eqPreset: EqPreset = EqPreset.FLAT,
     val versionName: String? = null,
     val licensesText: String? = null,
@@ -56,6 +58,7 @@ class SettingsViewModel(
     private val _uiState = MutableStateFlow(
         SettingsUiState(
             showFilename = DisplayPrefs.isShowFilename(appContext),
+            openPlayerOnPlay = DisplayPrefs.isOpenPlayerOnPlay(appContext),
             eqPreset = EqPresetSelection.current,
         ),
     )
@@ -66,6 +69,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             DisplayPrefs.observeShowFilename(appContext).collect { enabled ->
                 _uiState.update { it.copy(showFilename = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            DisplayPrefs.observeOpenPlayerOnPlay(appContext).collect { enabled ->
+                _uiState.update { it.copy(openPlayerOnPlay = enabled) }
             }
         }
         viewModelScope.launch {
@@ -99,6 +107,11 @@ class SettingsViewModel(
     /** 「优先显示文件名」：持久化并同步至曲库、播放列表、标题、系统播放通知与桌面小部件。 */
     fun setShowFilename(enabled: Boolean) {
         DisplayPrefs.setShowFilename(appContext, enabled)
+    }
+
+    /** 「点歌后打开播放页」：关闭时点歌留在当前页面，由底部迷你播放器控制。 */
+    fun setOpenPlayerOnPlay(enabled: Boolean) {
+        DisplayPrefs.setOpenPlayerOnPlay(appContext, enabled)
     }
 
     /** 应用 EQ 预设：经 SynthEngine.setEq 下发 10 段增益并记录高亮。 */

@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Piano
 import androidx.compose.material.icons.filled.SyncAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -76,6 +78,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -101,16 +104,18 @@ import io.geekpigeon.midiplayer.core.ui.theme.rememberReducedMotion
 import io.geekpigeon.midiplayer.core.ui.theme.statePulse
 
 /**
- * 设置页（plan §8 页面5）：默认音色库（入口跳转音色库 Tab，当前生效回显）、
- * 「移调作用打击乐」开关（PlaybackController.setTransposePolicy）、
- * EQ 预设（10 段频响曲线预览 + 内置预设表 → SynthEngine.setEq）、
- * 关于（versionName + 开源许可证页）、debug 构建「运行诊断」入口。
+ * 设置页（plan 三.5）：分组 = 音频（音色库管理入口 + 当前生效回显、EQ 预设曲线与药丸、
+ * 「移调作用打击乐」）· 播放与曲库（优先显示文件名、点歌后打开播放页）· 关于
+ * （versionName + 开源许可证页、debug 构建「运行诊断」入口）。
+ *
+ * [contentPadding] 由应用外壳传入（底部迷你播放器占位），叠加到列表底部留白。
  */
 @Composable
 fun SettingsScreen(
     onNavigateToSoundFonts: () -> Unit = {},
     playbackController: PlaybackController? = null,
     synthEngine: SynthEngine? = null,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val appContext = LocalContext.current.applicationContext
     val controller = remember(playbackController) {
@@ -128,7 +133,7 @@ fun SettingsScreen(
     }
     val state by viewModel.uiState.collectAsState()
 
-    // 从音色库 Tab 返回（ON_RESUME）时刷新「当前生效」回显。
+    // 从音色库子页返回（返回栈条目重新 ON_RESUME）或回到前台时刷新「当前生效」回显。
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
@@ -147,10 +152,12 @@ fun SettingsScreen(
         onSoundFontClick = onNavigateToSoundFonts,
         onTransposeDrumsChange = viewModel::setTransposeDrums,
         onShowFilenameChange = viewModel::setShowFilename,
+        onOpenPlayerOnPlayChange = viewModel::setOpenPlayerOnPlay,
         onEqPresetClick = viewModel::applyEqPreset,
         onLicensesClick = { showLicenses = true },
         onLicensesBack = { showLicenses = false },
         onDiagnoseClick = { context.startActivity(SettingsViewModel.diagnoseIntent(context)) },
+        contentPadding = contentPadding,
     )
 }
 
@@ -162,16 +169,19 @@ internal fun SettingsScreenContent(
     onSoundFontClick: () -> Unit = {},
     onTransposeDrumsChange: (Boolean) -> Unit = {},
     onShowFilenameChange: (Boolean) -> Unit = {},
+    onOpenPlayerOnPlayChange: (Boolean) -> Unit = {},
     onEqPresetClick: (EqPreset) -> Unit = {},
     onLicensesClick: () -> Unit = {},
     onLicensesBack: () -> Unit = {},
     onDiagnoseClick: () -> Unit = {},
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val backProgress = rememberPredictiveBackProgress(
         enabled = showLicenses,
         onBack = onLicensesBack,
     )
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val bottomInset = contentPadding.calculateBottomPadding()
 
     Scaffold(
         modifier = Modifier
@@ -226,6 +236,7 @@ internal fun SettingsScreenContent(
             if (showLicenses) {
                 LicensesPage(
                     licensesText = state.licensesText,
+                    bottomInset = bottomInset,
                     modifier = Modifier.widthIn(max = 760.dp),
                 )
             } else {
@@ -234,9 +245,11 @@ internal fun SettingsScreenContent(
                     onSoundFontClick = onSoundFontClick,
                     onTransposeDrumsChange = onTransposeDrumsChange,
                     onShowFilenameChange = onShowFilenameChange,
+                    onOpenPlayerOnPlayChange = onOpenPlayerOnPlayChange,
                     onEqPresetClick = onEqPresetClick,
                     onLicensesClick = onLicensesClick,
                     onDiagnoseClick = onDiagnoseClick,
+                    bottomInset = bottomInset,
                     modifier = Modifier.widthIn(max = 760.dp),
                 )
             }
@@ -251,18 +264,27 @@ private fun SettingsList(
     onSoundFontClick: () -> Unit,
     onTransposeDrumsChange: (Boolean) -> Unit,
     onShowFilenameChange: (Boolean) -> Unit,
+    onOpenPlayerOnPlayChange: (Boolean) -> Unit,
     onEqPresetClick: (EqPreset) -> Unit,
     onLicensesClick: () -> Unit,
     onDiagnoseClick: () -> Unit,
+    bottomInset: Dp,
     modifier: Modifier = Modifier,
 ) {
     val haptic = rememberHaptics()
     val eqPresetLabel = stringResource(state.eqPreset.labelRes)
     val aboutItemCount = if (state.diagnoseAvailable) 3 else 2
+    val soundFontLabel = state.soundFontName
+        ?: stringResource(R.string.settings_default_soundfont_auto)
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 8.dp,
+            bottom = 28.dp + bottomInset,
+        ),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         // Pattern 7 hero summary card
@@ -315,8 +337,7 @@ private fun SettingsList(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             ExpressiveTonalBadge(
-                                text = state.soundFontName
-                                    ?: stringResource(R.string.settings_default_soundfont_auto),
+                                text = soundFontLabel,
                                 containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
@@ -331,41 +352,105 @@ private fun SettingsList(
             }
         }
 
-        // 音色库分组
-        item(key = "section_soundfont") {
+        // 音频分组：音色库管理入口 · EQ 预设 · 移调作用打击乐（2dp 分组卡片栈）
+        item(key = "section_audio") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                ExpressiveSectionHeader(title = stringResource(R.string.settings_section_soundfont))
-                ExpressiveGroupedRowSurface(
-                    index = 0,
-                    count = 1,
-                    onClick = {
-                        haptic(ExpressiveHaptic.Tap)
-                        onSoundFontClick()
-                    },
-                ) {
-                    SettingsNavigationRowContent(
-                        icon = Icons.Filled.Piano,
-                        iconShape = ExpressiveShapeKind.Cookie9,
-                        title = stringResource(R.string.settings_default_soundfont),
-                        subtitle = state.soundFontName
-                            ?: stringResource(R.string.settings_default_soundfont_auto),
-                    )
-                }
-            }
-        }
-
-        // 播放分组（2dp 分组卡片栈：移调作用打击乐 + 优先显示文件名）
-        item(key = "section_playback") {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                ExpressiveSectionHeader(title = stringResource(R.string.settings_section_playback))
+                ExpressiveSectionHeader(title = stringResource(R.string.settings_section_audio))
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     ExpressiveGroupedRowSurface(
                         index = 0,
-                        count = 2,
+                        count = 3,
                         onClick = {
                             haptic(ExpressiveHaptic.Tap)
-                            onTransposeDrumsChange(!state.transposeDrums)
+                            onSoundFontClick()
                         },
+                    ) {
+                        SettingsNavigationRowContent(
+                            icon = Icons.Filled.Piano,
+                            iconShape = ExpressiveShapeKind.Cookie9,
+                            title = stringResource(R.string.settings_soundfont_manage),
+                            subtitle = soundFontLabel,
+                        )
+                    }
+
+                    // EQ 预设（实时 10 段均衡器曲线 + 单选药丸预设组）
+                    ExpressiveGroupedRowSurface(index = 1, count = 3) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                ExpressiveShapeAvatar(
+                                    shape = ExpressiveShapeKind.SoftBurst,
+                                    size = 42.dp,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.primary,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.GraphicEq,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.settings_section_eq),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.settings_eq_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                ExpressiveTonalBadge(
+                                    text = eqPresetLabel,
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+
+                            EqCurvePreview(
+                                preset = state.eqPreset,
+                                contentDescription = stringResource(
+                                    R.string.settings_eq_curve_description,
+                                    eqPresetLabel,
+                                ),
+                            )
+
+                            FlowRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .selectableGroup(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                EqPreset.entries.forEach { preset ->
+                                    val selected = preset == state.eqPreset
+                                    EqPresetPill(
+                                        label = stringResource(preset.labelRes),
+                                        selected = selected,
+                                        onClick = {
+                                            haptic(ExpressiveHaptic.Tap)
+                                            onEqPresetClick(preset)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    ExpressiveGroupedRowSurface(
+                        index = 2,
+                        count = 3,
                         modifier = Modifier.statePulse(state.transposeDrums, squash = 0.985f),
                     ) {
                         SettingsSwitchRowContent(
@@ -374,16 +459,24 @@ private fun SettingsList(
                             title = stringResource(R.string.settings_transpose_drums),
                             subtitle = stringResource(R.string.settings_transpose_drums_hint),
                             checked = state.transposeDrums,
+                            onCheckedChange = { checked ->
+                                haptic(ExpressiveHaptic.Tap)
+                                onTransposeDrumsChange(checked)
+                            },
                         )
                     }
+                }
+            }
+        }
 
+        // 播放与曲库分组：优先显示文件名 · 点歌后打开播放页
+        item(key = "section_playback_library") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ExpressiveSectionHeader(title = stringResource(R.string.settings_section_playback_library))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     ExpressiveGroupedRowSurface(
-                        index = 1,
+                        index = 0,
                         count = 2,
-                        onClick = {
-                            haptic(ExpressiveHaptic.Tap)
-                            onShowFilenameChange(!state.showFilename)
-                        },
                         modifier = Modifier.statePulse(state.showFilename, squash = 0.985f),
                     ) {
                         SettingsSwitchRowContent(
@@ -392,72 +485,29 @@ private fun SettingsList(
                             title = stringResource(R.string.settings_show_filename),
                             subtitle = stringResource(R.string.settings_show_filename_hint),
                             checked = state.showFilename,
+                            onCheckedChange = { checked ->
+                                haptic(ExpressiveHaptic.Tap)
+                                onShowFilenameChange(checked)
+                            },
                         )
                     }
-                }
-            }
-        }
 
-        // EQ 预设分组（实时 10 段均衡器曲线 + 可选药丸预设组）
-        item(key = "section_eq") {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                ExpressiveSectionHeader(
-                    title = stringResource(R.string.settings_section_eq),
-                    leadingIcon = Icons.Filled.GraphicEq,
-                )
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = ExpressiveShapes.extraLarge,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ExpressiveGroupedRowSurface(
+                        index = 1,
+                        count = 2,
+                        modifier = Modifier.statePulse(state.openPlayerOnPlay, squash = 0.985f),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_eq_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            ExpressiveTonalBadge(
-                                text = eqPresetLabel,
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                        }
-
-                        EqCurvePreview(
-                            preset = state.eqPreset,
-                            contentDescription = stringResource(
-                                R.string.settings_eq_curve_description,
-                                eqPresetLabel,
-                            ),
+                        SettingsSwitchRowContent(
+                            icon = Icons.Filled.OpenInFull,
+                            iconShape = ExpressiveShapeKind.Clover4,
+                            title = stringResource(R.string.settings_open_player_on_play),
+                            subtitle = stringResource(R.string.settings_open_player_on_play_hint),
+                            checked = state.openPlayerOnPlay,
+                            onCheckedChange = { checked ->
+                                haptic(ExpressiveHaptic.Tap)
+                                onOpenPlayerOnPlayChange(checked)
+                            },
                         )
-
-                        FlowRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            EqPreset.entries.forEach { preset ->
-                                val selected = preset == state.eqPreset
-                                EqPresetPill(
-                                    label = stringResource(preset.labelRes),
-                                    selected = selected,
-                                    onClick = {
-                                        haptic(ExpressiveHaptic.Tap)
-                                        onEqPresetClick(preset)
-                                    },
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -549,10 +599,16 @@ private fun SettingsSwitchRowContent(
     title: String,
     subtitle: String,
     checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -828,6 +884,7 @@ private fun EqCurvePreview(
 private fun LicensesPage(
     licensesText: String?,
     modifier: Modifier = Modifier,
+    bottomInset: Dp = 0.dp,
 ) {
     Column(
         modifier = modifier
@@ -852,7 +909,7 @@ private fun LicensesPage(
                 )
             }
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(20.dp + bottomInset))
     }
 }
 
@@ -864,6 +921,7 @@ private fun SettingsScreenLightPreview() {
             state = SettingsUiState(
                 soundFontName = "FluidR3Mono_GM.sf3",
                 transposeDrums = true,
+                showFilename = true,
                 eqPreset = EqPreset.BASS_BOOST,
                 versionName = "1.0.0",
                 licensesText = "MIDIPigeon\n==========\n",
@@ -881,6 +939,7 @@ private fun SettingsScreenDarkPreview() {
             state = SettingsUiState(
                 soundFontName = "GeneralUser GS.sf2",
                 transposeDrums = false,
+                openPlayerOnPlay = true,
                 eqPreset = EqPreset.CLASSICAL,
                 versionName = "1.0.0",
                 licensesText = "MIDIPigeon\n==========\n",

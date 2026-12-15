@@ -116,6 +116,9 @@ class PlayerViewModel @Inject constructor(
     val pcmFeed: Flow<PcmBlock> = synthEngine.pcmFeed
     val currentEvents: StateFlow<List<MidiEvent>> = controller.currentEvents
 
+    /** Engine master volume, kept in the controller so it survives screen recreation. */
+    val masterVolume: StateFlow<Float> = controller.masterVolume
+
     // ---- Display preferences ----
 
     fun toggleShowFilename() {

@@ -3,13 +3,10 @@
 <resources>
     <!-- T2.2 library screen -->
     <string name="library_title">曲库</string>
-    <string name="library_tab_all">全部</string>
+    <string name="library_tab_songs">歌曲</string>
     <string name="library_tab_albums">专辑</string>
     <string name="library_tab_artists">艺术家</string>
     <string name="library_tab_folders">文件夹</string>
-    <string name="library_chip_favorites">收藏（%1$d）</string>
-    <string name="library_chip_recent">最近播放（%1$d）</string>
-    <string name="library_chip_filename">文件名</string>
     <string name="library_sync">同步</string>
     <string name="library_grant">选择音乐文件夹</string>
     <string name="library_grant_title">还没有授权音乐文件夹</string>
@@ -57,15 +54,11 @@
 
     <!-- M3E labels & accessibility -->
     <string name="library_count_subtitle">%1$d 首曲目</string>
-    <string name="library_clear_filter">清除筛选</string>
     <string name="library_detail_rating_star">评为 %1$d 星</string>
     <string name="library_detail_rating_value">%1$d/5</string>
     <string name="library_detail_section_info">乐曲与文件信息</string>
-    <string name="library_group_expand">展开分组</string>
-    <string name="library_group_collapse">收起分组</string>
 
     <!-- Playlists & queue actions (v1.1.1) -->
-    <string name="library_chip_playlists">播放列表（%1$d）</string>
     <string name="library_action_play_all">播放全部</string>
     <string name="library_action_shuffle_all">随机播放</string>
     <string name="library_action_play_next">下一首播放</string>
@@ -93,4 +86,33 @@
     <string name="library_toast_added_queue">已加入播放队列</string>
     <string name="library_toast_added_playlist">已添加到「%1$s」</string>
     <string name="library_toast_created_playlist">已创建播放列表「%1$s」</string>
+
+    <!-- UX refactor: search, sort, quick access, group pages, multi-select -->
+    <string name="library_search_placeholder">搜索标题、艺术家、专辑或文件名</string>
+    <string name="library_search_clear">清除搜索</string>
+    <string name="library_search_results">找到 %1$d 首</string>
+    <string name="library_search_empty_title">没有找到匹配的歌曲</string>
+    <string name="library_search_empty_body">换个关键词试试，或检查拼写</string>
+    <string name="library_all_songs">全部歌曲</string>
+    <string name="library_quick_favorites">收藏</string>
+    <string name="library_quick_recent">最近播放</string>
+    <string name="library_sort_button">排序：%1$s</string>
+    <string name="library_sort_title">标题</string>
+    <string name="library_sort_artist">艺术家</string>
+    <string name="library_sort_duration">时长</string>
+    <string name="library_sort_added">最近添加</string>
+    <string name="library_sort_rating">评分</string>
+    <string name="library_group_empty">这里还没有歌曲</string>
+    <string name="library_group_empty_hint">同步曲库后再来看看</string>
+    <string name="library_empty_favorites_hint">点按歌曲旁的心形图标即可收藏</string>
+    <string name="library_empty_recent_hint">播放过的歌曲会显示在这里</string>
+    <string name="library_select_action">选择</string>
+    <string name="library_select_songs">选择歌曲</string>
+    <string name="library_selection_count">已选 %1$d 首</string>
+    <string name="library_selection_close">退出多选</string>
+    <string name="library_selection_select_all">全选</string>
+    <string name="library_toast_added_queue_batch">已将 %1$d 首加入播放队列</string>
+    <string name="library_toast_added_playlist_batch">已将 %1$d 首添加到「%2$s」</string>
+    <string name="library_toast_favorited_batch">已收藏 %1$d 首</string>
+    <string name="library_toast_unfavorited_batch">已取消收藏 %1$d 首</string>
 </resources>

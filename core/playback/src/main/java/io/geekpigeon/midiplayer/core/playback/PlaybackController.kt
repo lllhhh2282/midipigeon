@@ -381,8 +381,14 @@ class PlaybackController @Inject constructor(
     }
 
     /** 主音量（P6 播放页音量滑杆；0..2，1=原始电平）。 */
+    private val _masterVolume = MutableStateFlow(1f)
+    /** Last master volume pushed to the engine (process-wide, survives screen recreation). */
+    val masterVolume: StateFlow<Float> = _masterVolume.asStateFlow()
+
     fun setMasterVolume(volume: Float) {
-        engine.setMasterVolume(volume)
+        val v = volume.coerceAtLeast(0f)
+        _masterVolume.value = v
+        engine.setMasterVolume(v)
     }
 
     fun setChannel(

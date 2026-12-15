@@ -30,4 +30,5 @@
     <string name="soundfont_delete_confirm_title">删除音色库？</string>
     <string name="soundfont_delete_confirm_body">将从本地永久删除「%1$s」，此操作无法撤销。</string>
     <string name="soundfont_cancel">取消</string>
+    <string name="soundfont_back">返回</string>
 </resources>

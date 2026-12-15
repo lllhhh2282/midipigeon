@@ -4,10 +4,12 @@
     <!-- 设置页（plan §8 页面5，T6.3） -->
     <string name="settings_title">设置</string>
     <string name="settings_back">返回</string>
-    <string name="settings_section_soundfont">音色库</string>
-    <string name="settings_default_soundfont">默认音色库</string>
+    <string name="settings_section_audio">音频</string>
+    <string name="settings_soundfont_manage">音色库</string>
     <string name="settings_default_soundfont_auto">自动（首个可用音色库）</string>
-    <string name="settings_section_playback">播放</string>
+    <string name="settings_section_playback_library">播放与曲库</string>
+    <string name="settings_open_player_on_play">点歌后打开播放页</string>
+    <string name="settings_open_player_on_play_hint">关闭时在当前页面开始播放，通过底部迷你播放器控制</string>
     <string name="settings_transpose_drums">移调作用打击乐</string>
     <string name="settings_transpose_drums_hint">开启后，变调同样作用于第 10 通道的打击乐声部</string>
     <string name="settings_show_filename">优先显示文件名</string>

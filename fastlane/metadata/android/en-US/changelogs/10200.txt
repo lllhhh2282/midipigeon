@@ -1,0 +1,7 @@
+1.2.0 — UX architecture refactor
+
+- New 3-tab shell (Library, Playlists, Settings) with Library as start destination and a persistent mini player that expands into a full-screen Now Playing overlay
+- Streamlined Now Playing: one-screen transport & mode controls on phones, dedicated Sound tuning sheet (volume, tempo, transpose), focused queue sheet with clear confirmation, and overflow menu for export/details
+- Enhanced Library: instant search across title/artist/album/filename, persistent sort options, Favorites & Recent quick cards, dedicated Album/Artist/Folder pages, and long-press multi-select batch actions
+- Dedicated Playlists tab with detail management and undoable track removal; SoundFonts merged under Settings with a new "Open player on song tap" toggle
+- Fixed master volume resetting when leaving the player and external MIDI intents restarting on screen rotation

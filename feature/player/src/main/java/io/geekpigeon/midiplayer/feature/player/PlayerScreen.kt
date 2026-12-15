@@ -18,6 +18,22 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Piano
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -156,17 +172,28 @@ private const val MIN_TRANSPOSE = -12
 private const val MAX_TRANSPOSE = 12
 
 /**
- * Player page — Hilt ViewModel over :core:playback (T1.2 integration).
- * Previews render [PlayerScreenContent] with a static state directly.
+ * Full-screen Now Playing page, expanded from the shell's mini player.
+ *
+ * Hierarchy (compact): top bar (collapse · queue position · more) → identity → visualizer →
+ * seek → transport (prev · play/pause · next) → secondary row (repeat · shuffle · sound · queue).
+ * Performance controls (volume / tempo / transpose) live in the 调音 sheet on compact widths and
+ * inline on wide ones. Export and song detail are tucked into the overflow menu.
  */
 @Composable
-fun PlayerScreen(viewModel: PlayerViewModel = hiltViewModel()) {
+fun PlayerScreen(
+    viewModel: PlayerViewModel = hiltViewModel(),
+    onCollapse: () -> Unit = {},
+    onOpenSongDetail: (String) -> Unit = {},
+    onOpenSoundSettings: () -> Unit = {},
+) {
     val state by viewModel.uiState.collectAsState()
     val events by viewModel.currentEvents.collectAsStateWithLifecycle()
+    val masterVolume by viewModel.masterVolume.collectAsStateWithLifecycle()
     PlayerScreenContent(
         state = state,
         events = events,
         pcmFeed = viewModel.pcmFeed,
+        masterVolume = masterVolume,
         onPlayPause = viewModel::togglePlayPause,
         onSeek = viewModel::seekTo,
         onPrevious = viewModel::skipToPrevious,
@@ -181,9 +208,9 @@ fun PlayerScreen(viewModel: PlayerViewModel = hiltViewModel()) {
         onRemoveQueueItem = viewModel::removeFromQueue,
         onClearQueue = viewModel::clearQueue,
         onSaveQueueAsPlaylist = viewModel::saveCurrentQueueAsPlaylist,
-        onPlayPlaylist = viewModel::playPlaylist,
-        onDeletePlaylist = viewModel::deletePlaylist,
-        onToggleShowFilename = viewModel::toggleShowFilename,
+        onCollapse = onCollapse,
+        onOpenSongDetail = onOpenSongDetail,
+        onOpenSoundSettings = onOpenSoundSettings,
     )
 }
 
@@ -193,6 +220,7 @@ internal fun PlayerScreenContent(
     state: PlayerUiState,
     events: List<MidiEvent> = emptyList(),
     pcmFeed: Flow<PcmBlock> = emptyFlow(),
+    masterVolume: Float = 1f,
     onPlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
     onPrevious: () -> Unit,
@@ -207,16 +235,26 @@ internal fun PlayerScreenContent(
     onRemoveQueueItem: (Int) -> Unit = {},
     onClearQueue: () -> Unit = {},
     onSaveQueueAsPlaylist: (String) -> Unit = {},
-    onPlayPlaylist: (Playlist, Boolean) -> Unit = { _, _ -> },
-    onDeletePlaylist: (Long) -> Unit = {},
-    onToggleShowFilename: () -> Unit = {},
+    onCollapse: () -> Unit = {},
+    onOpenSongDetail: (String) -> Unit = {},
+    onOpenSoundSettings: () -> Unit = {},
 ) {
     val playback = state.playback
     val context = LocalContext.current
     val haptic = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     var showExportSheet by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
+    var showSoundSheet by remember { mutableStateOf(false) }
+
+    fun showMessage(message: String) {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
 
     fun onExportResult(outUri: Uri?, format: RenderFormat) {
         val src = playback.currentSongUri
@@ -229,6 +267,7 @@ internal fun PlayerScreenContent(
                 applyMixer = true,
                 displayName = state.songTitle,
             )
+            showMessage(context.getString(R.string.player_toast_export_started))
         }
     }
     val exportWavLauncher = rememberLauncherForActivityResult(
@@ -244,200 +283,242 @@ internal fun PlayerScreenContent(
         (if (dragPositionMs >= 0f) dragPositionMs else playback.positionMs.toFloat())
             .coerceIn(0f, durationMs.toFloat().coerceAtLeast(0f))
 
-    var masterVolume by remember { mutableFloatStateOf(1f) }
+    val currentUri = playback.currentSongUri
+        ?: state.queueItems.getOrNull(state.currentQueueIndex)?.uri
+    val hasSong = currentUri != null
+    val queuePosition = if (state.queueItems.size > 1 && state.currentQueueIndex in state.queueItems.indices) {
+        (state.currentQueueIndex + 1) to state.queueItems.size
+    } else {
+        null
+    }
+
+    val onResetTempo = {
+        haptic(ExpressiveHaptic.Confirm)
+        onTempoScaleChange(1f)
+    }
+    val onResetTranspose = {
+        haptic(ExpressiveHaptic.Confirm)
+        onTransposeChange(0)
+    }
+    val onSeekCommitted: (Long) -> Unit = { ms ->
+        onSeek(ms)
+        dragPositionMs = -1f
+    }
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
         modifier = Modifier.fillMaxSize(),
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
-        ) {
-            val isExpanded = maxWidth >= 600.dp
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+            ) {
+                NowPlayingTopBar(
+                    queuePosition = queuePosition,
+                    exportEnabled = playback.currentSongUri != null,
+                    detailEnabled = currentUri != null,
+                    onCollapse = onCollapse,
+                    onExport = { showExportSheet = true },
+                    onSongDetail = { currentUri?.let(onOpenSongDetail) },
+                    onSoundSettings = onOpenSoundSettings,
+                )
 
-            if (isExpanded) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 24.dp, vertical = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1.15f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                if (!hasSong) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        NowPlayingHeader(
-                            state = state,
-                            onResetTempo = {
-                                haptic(ExpressiveHaptic.Confirm)
-                                onTempoScaleChange(1f)
-                            },
-                            onResetTranspose = {
-                                haptic(ExpressiveHaptic.Confirm)
-                                onTransposeChange(0)
-                            },
-                        )
-                        playback.error?.let { ExpressiveErrorBanner(message = it) }
-                        VisualizerSection(
-                            events = events,
-                            positionMs = playback.positionMs,
-                            isPlaying = state.isPlaying,
-                            tempoScale = playback.tempoScale,
-                            pcmFeed = pcmFeed,
-                            stageHeight = 300.dp,
+                        ExpressiveEmptyState(
+                            icon = Icons.Filled.MusicNote,
+                            title = stringResource(R.string.player_idle_title),
+                            supportingText = stringResource(R.string.player_idle_hint),
+                            heroShape = ExpressiveShapeKind.Clover4,
+                            actionLabel = stringResource(R.string.player_idle_action),
+                            onAction = onCollapse,
                         )
                     }
+                } else {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val isExpanded = maxWidth >= 600.dp
+                        if (isExpanded) {
+                            val stage = (maxHeight - 160.dp).coerceIn(200.dp, 420.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1.15f)
+                                        .fillMaxHeight()
+                                        .verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                                ) {
+                                    NowPlayingHeader(
+                                        state = state,
+                                        onResetTempo = onResetTempo,
+                                        onResetTranspose = onResetTranspose,
+                                    )
+                                    playback.error?.let { ExpressiveErrorBanner(message = it) }
+                                    VisualizerSection(
+                                        events = events,
+                                        positionMs = playback.positionMs,
+                                        isPlaying = state.isPlaying,
+                                        tempoScale = playback.tempoScale,
+                                        pcmFeed = pcmFeed,
+                                        stageHeight = stage,
+                                    )
+                                }
 
-                    Column(
-                        modifier = Modifier
-                            .weight(0.85f)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        ProgressScrubberSection(
-                            displayedPositionMs = displayedPositionMs,
-                            durationMs = durationMs,
-                            isPlaying = state.isPlaying,
-                            onDragPreview = { dragPositionMs = it },
-                            onSeek = { ms ->
-                                onSeek(ms)
-                                dragPositionMs = -1f
-                            },
-                        )
-                        TransportControlsRow(
-                            isPlaying = state.isPlaying,
-                            exportEnabled = playback.currentSongUri != null,
-                            onQueueClick = { showQueueSheet = true },
-                            onPrevious = onPrevious,
-                            onPlayPause = onPlayPause,
-                            onNext = onNext,
-                            onExportClick = { showExportSheet = true },
-                        )
-                        PlaybackModeRow(
-                            repeatMode = playback.repeatMode,
-                            shuffleEnabled = playback.shuffleEnabled,
-                            onCycleRepeatMode = onCycleRepeatMode,
-                            onToggleShuffle = onToggleShuffle,
-                        )
-                        VolumeTempoTransposeCard(
-                            masterVolume = masterVolume,
-                            onMasterVolumeChange = {
-                                masterVolume = it
-                                onMasterVolumeChange(it)
-                            },
-                            tempoScale = playback.tempoScale,
-                            transpose = playback.transpose,
-                            onTempoScaleChange = onTempoScaleChange,
-                            onTransposeChange = onTransposeChange,
-                        )
+                                Column(
+                                    modifier = Modifier
+                                        .weight(0.85f)
+                                        .fillMaxHeight()
+                                        .verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                                ) {
+                                    ProgressScrubberSection(
+                                        displayedPositionMs = displayedPositionMs,
+                                        durationMs = durationMs,
+                                        isPlaying = state.isPlaying,
+                                        onDragPreview = { dragPositionMs = it },
+                                        onSeek = onSeekCommitted,
+                                    )
+                                    TransportControlsRow(
+                                        isPlaying = state.isPlaying,
+                                        onPrevious = onPrevious,
+                                        onPlayPause = onPlayPause,
+                                        onNext = onNext,
+                                    )
+                                    SecondaryControlsRow(
+                                        repeatMode = playback.repeatMode,
+                                        shuffleEnabled = playback.shuffleEnabled,
+                                        showSoundButton = false,
+                                        onCycleRepeatMode = onCycleRepeatMode,
+                                        onToggleShuffle = onToggleShuffle,
+                                        onSoundClick = { showSoundSheet = true },
+                                        onQueueClick = { showQueueSheet = true },
+                                    )
+                                    VolumeTempoTransposeCard(
+                                        masterVolume = masterVolume,
+                                        onMasterVolumeChange = onMasterVolumeChange,
+                                        tempoScale = playback.tempoScale,
+                                        transpose = playback.transpose,
+                                        onTempoScaleChange = onTempoScaleChange,
+                                        onTransposeChange = onTransposeChange,
+                                    )
+                                }
+                            }
+                        } else {
+                            // Everything above the fold on a typical phone; the stage absorbs
+                            // spare height and scrolling is only a fallback for large font scales.
+                            val stage = (maxHeight - 390.dp).coerceIn(140.dp, 360.dp)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                NowPlayingHeader(
+                                    state = state,
+                                    onResetTempo = onResetTempo,
+                                    onResetTranspose = onResetTranspose,
+                                )
+                                playback.error?.let { ExpressiveErrorBanner(message = it) }
+                                VisualizerSection(
+                                    events = events,
+                                    positionMs = playback.positionMs,
+                                    isPlaying = state.isPlaying,
+                                    tempoScale = playback.tempoScale,
+                                    pcmFeed = pcmFeed,
+                                    stageHeight = stage,
+                                )
+                                ProgressScrubberSection(
+                                    displayedPositionMs = displayedPositionMs,
+                                    durationMs = durationMs,
+                                    isPlaying = state.isPlaying,
+                                    onDragPreview = { dragPositionMs = it },
+                                    onSeek = onSeekCommitted,
+                                )
+                                TransportControlsRow(
+                                    isPlaying = state.isPlaying,
+                                    onPrevious = onPrevious,
+                                    onPlayPause = onPlayPause,
+                                    onNext = onNext,
+                                )
+                                SecondaryControlsRow(
+                                    repeatMode = playback.repeatMode,
+                                    shuffleEnabled = playback.shuffleEnabled,
+                                    showSoundButton = true,
+                                    onCycleRepeatMode = onCycleRepeatMode,
+                                    onToggleShuffle = onToggleShuffle,
+                                    onSoundClick = { showSoundSheet = true },
+                                    onQueueClick = { showQueueSheet = true },
+                                )
+                            }
+                        }
                     }
                 }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    NowPlayingHeader(
-                        state = state,
-                        onResetTempo = {
-                            haptic(ExpressiveHaptic.Confirm)
-                            onTempoScaleChange(1f)
-                        },
-                        onResetTranspose = {
-                            haptic(ExpressiveHaptic.Confirm)
-                            onTransposeChange(0)
-                        },
-                    )
-                    playback.error?.let { ExpressiveErrorBanner(message = it) }
+            }
 
-                    VisualizerSection(
-                        events = events,
-                        positionMs = playback.positionMs,
-                        isPlaying = state.isPlaying,
-                        tempoScale = playback.tempoScale,
-                        pcmFeed = pcmFeed,
-                        stageHeight = 248.dp,
-                    )
-
-                    ProgressScrubberSection(
-                        displayedPositionMs = displayedPositionMs,
-                        durationMs = durationMs,
-                        isPlaying = state.isPlaying,
-                        onDragPreview = { dragPositionMs = it },
-                        onSeek = { ms ->
-                            onSeek(ms)
-                            dragPositionMs = -1f
-                        },
-                    )
-
-                    TransportControlsRow(
-                        isPlaying = state.isPlaying,
-                        exportEnabled = playback.currentSongUri != null,
-                        onQueueClick = { showQueueSheet = true },
-                        onPrevious = onPrevious,
-                        onPlayPause = onPlayPause,
-                        onNext = onNext,
-                        onExportClick = { showExportSheet = true },
-                    )
-
-                    PlaybackModeRow(
-                        repeatMode = playback.repeatMode,
-                        shuffleEnabled = playback.shuffleEnabled,
-                        onCycleRepeatMode = onCycleRepeatMode,
-                        onToggleShuffle = onToggleShuffle,
-                    )
-
-                    VolumeTempoTransposeCard(
-                        masterVolume = masterVolume,
-                        onMasterVolumeChange = {
-                            masterVolume = it
-                            onMasterVolumeChange(it)
-                        },
-                        tempoScale = playback.tempoScale,
-                        transpose = playback.transpose,
-                        onTempoScaleChange = onTempoScaleChange,
-                        onTransposeChange = onTransposeChange,
-                    )
-
-                    Spacer(Modifier.height(4.dp))
-                }
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(16.dp),
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    shape = ExpressiveShapes.large,
+                    containerColor = MaterialTheme.colorScheme.inverseSurface,
+                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                )
             }
         }
     }
 
     if (showQueueSheet) {
-        QueueAndPlaylistsBottomSheet(
+        QueueBottomSheet(
             queueItems = state.queueItems,
-            playlists = state.playlists,
-            repeatMode = playback.repeatMode,
-            shuffleEnabled = playback.shuffleEnabled,
-            showFilename = state.showFilename,
-            onToggleShowFilename = onToggleShowFilename,
-            onCycleRepeatMode = onCycleRepeatMode,
-            onToggleShuffle = onToggleShuffle,
             onSelectQueueIndex = { index ->
                 onPlayQueueIndex(index)
                 showQueueSheet = false
             },
             onMoveQueueItem = onMoveQueueItem,
             onRemoveQueueItem = onRemoveQueueItem,
-            onClearQueue = onClearQueue,
-            onSaveQueueAsPlaylist = onSaveQueueAsPlaylist,
-            onPlayPlaylist = { playlist, shuffle ->
-                onPlayPlaylist(playlist, shuffle)
+            onClearQueue = {
+                onClearQueue()
                 showQueueSheet = false
+                showMessage(context.getString(R.string.player_toast_queue_cleared))
             },
-            onDeletePlaylist = onDeletePlaylist,
+            onSaveQueueAsPlaylist = { name ->
+                onSaveQueueAsPlaylist(name)
+                showMessage(context.getString(R.string.player_toast_saved_playlist, name))
+            },
             onDismiss = { showQueueSheet = false },
+        )
+    }
+
+    if (showSoundSheet) {
+        SoundBottomSheet(
+            masterVolume = masterVolume,
+            onMasterVolumeChange = onMasterVolumeChange,
+            tempoScale = playback.tempoScale,
+            transpose = playback.transpose,
+            onTempoScaleChange = onTempoScaleChange,
+            onTransposeChange = onTransposeChange,
+            onOpenSoundSettings = {
+                showSoundSheet = false
+                onOpenSoundSettings()
+            },
+            onDismiss = { showSoundSheet = false },
         )
     }
 
@@ -455,6 +536,99 @@ internal fun PlayerScreenContent(
             },
             onDismiss = { showExportSheet = false },
         )
+    }
+}
+
+/** Small Now Playing bar: collapse · eyebrow + queue position · overflow (export / detail / sound settings). */
+@Composable
+private fun NowPlayingTopBar(
+    queuePosition: Pair<Int, Int>?,
+    exportEnabled: Boolean,
+    detailEnabled: Boolean,
+    onCollapse: () -> Unit,
+    onExport: () -> Unit,
+    onSongDetail: () -> Unit,
+    onSoundSettings: () -> Unit,
+) {
+    val haptic = rememberHaptics()
+    var menuOpen by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(
+            onClick = {
+                haptic(ExpressiveHaptic.Tap)
+                onCollapse()
+            },
+        ) {
+            Icon(
+                imageVector = Icons.Filled.KeyboardArrowDown,
+                contentDescription = stringResource(R.string.player_collapse),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .semantics(mergeDescendants = true) {},
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.player_now_playing_eyebrow),
+                style = MidiPigeonThemeDefaults.expressiveType.eyebrow,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            if (queuePosition != null) {
+                Text(
+                    text = stringResource(R.string.player_queue_position, queuePosition.first, queuePosition.second),
+                    style = MidiPigeonThemeDefaults.expressiveType.dataSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Box {
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(
+                    imageVector = Icons.Filled.MoreVert,
+                    contentDescription = stringResource(R.string.player_more),
+                )
+            }
+            DropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+                shape = ExpressiveShapes.large,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.player_export)) },
+                    leadingIcon = { Icon(Icons.Filled.FileDownload, contentDescription = null) },
+                    enabled = exportEnabled,
+                    onClick = {
+                        menuOpen = false
+                        onExport()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.player_song_detail)) },
+                    leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                    enabled = detailEnabled,
+                    onClick = {
+                        menuOpen = false
+                        onSongDetail()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.player_sound_settings)) },
+                    leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        onSoundSettings()
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -492,7 +666,6 @@ private fun NowPlayingHeader(
 
     val tempoModified = abs(playback.tempoScale - 1f) > 0.01f
     val transposeModified = playback.transpose != 0
-    val hasQueuePosition = state.queueItems.size > 1 && state.currentQueueIndex in state.queueItems.indices
 
     Row(
         modifier = Modifier
@@ -546,17 +719,6 @@ private fun NowPlayingHeader(
                     showDot = state.isPlaying,
                     dotColor = MaterialTheme.colorScheme.primary,
                 )
-                if (hasQueuePosition) {
-                    ExpressiveTonalBadge(
-                        text = stringResource(
-                            R.string.player_queue_position,
-                            state.currentQueueIndex + 1,
-                            state.queueItems.size,
-                        ),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 if (tempoModified) {
                     ExpressiveTonalBadge(
                         text = String.format(Locale.US, "%.2fx", playback.tempoScale),
@@ -638,17 +800,15 @@ private fun ProgressScrubberSection(
 }
 
 /**
- * Transport controls：以播放键为中心严格对称（队列 · 上一首 · 播放/暂停 · 下一首 · 导出）。
+ * Transport controls: previous · play/pause · next, centred on the play key — the primary
+ * action of the page. Queue, export and modes moved to the secondary row / overflow menu.
  */
 @Composable
 private fun TransportControlsRow(
     isPlaying: Boolean,
-    exportEnabled: Boolean,
-    onQueueClick: () -> Unit,
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
-    onExportClick: () -> Unit,
 ) {
     val haptic = rememberHaptics()
     val motion = MidiPigeonThemeDefaults.motionScheme
@@ -657,36 +817,23 @@ private fun TransportControlsRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ExpressiveMorphingIconButton(
-            onClick = {
-                haptic(ExpressiveHaptic.Tap)
-                onQueueClick()
-            },
-            contentDescription = stringResource(R.string.player_queue),
-            size = 48.dp,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        ) {
-            Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null)
-        }
-
         ExpressiveMorphingIconButton(
             onClick = {
                 haptic(ExpressiveHaptic.Tap)
                 onPrevious()
             },
             contentDescription = stringResource(R.string.player_previous),
-            size = 52.dp,
+            size = 60.dp,
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ) {
             Icon(
                 Icons.Filled.SkipPrevious,
                 contentDescription = null,
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(28.dp),
             )
         }
 
@@ -696,7 +843,7 @@ private fun TransportControlsRow(
             contentDescription = stringResource(
                 if (isPlaying) R.string.player_pause else R.string.player_play,
             ),
-            size = 72.dp,
+            size = 80.dp,
         ) {
             AnimatedContent(
                 targetState = isPlaying,
@@ -709,7 +856,7 @@ private fun TransportControlsRow(
                 Icon(
                     imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     contentDescription = null,
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.size(36.dp),
                 )
             }
         }
@@ -720,40 +867,32 @@ private fun TransportControlsRow(
                 onNext()
             },
             contentDescription = stringResource(R.string.player_next),
-            size = 52.dp,
+            size = 60.dp,
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ) {
             Icon(
                 Icons.Filled.SkipNext,
                 contentDescription = null,
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(28.dp),
             )
-        }
-
-        ExpressiveMorphingIconButton(
-            onClick = {
-                haptic(ExpressiveHaptic.Tap)
-                onExportClick()
-            },
-            enabled = exportEnabled,
-            contentDescription = stringResource(R.string.player_export),
-            size = 48.dp,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        ) {
-            Icon(Icons.Filled.FileDownload, contentDescription = null)
         }
     }
 }
 
-/** 循环模式（顺序/列表循环/单曲循环）与随机播放开关药丸条。 */
+/**
+ * Secondary row: repeat · shuffle · (sound) · queue. Each control is a labelled pill so the
+ * current mode is readable without guessing icons; state is exposed to screen readers.
+ */
 @Composable
-private fun PlaybackModeRow(
+private fun SecondaryControlsRow(
     repeatMode: RepeatMode,
     shuffleEnabled: Boolean,
+    showSoundButton: Boolean,
     onCycleRepeatMode: () -> Unit,
     onToggleShuffle: () -> Unit,
+    onSoundClick: () -> Unit,
+    onQueueClick: () -> Unit,
 ) {
     val haptic = rememberHaptics()
     val repeatIcon = when (repeatMode) {
@@ -768,16 +907,16 @@ private fun PlaybackModeRow(
             RepeatMode.ONE -> R.string.player_repeat_one
         },
     )
-    val shuffleIcon = if (shuffleEnabled) Icons.Filled.ShuffleOn else Icons.Filled.Shuffle
     val shuffleLabel = stringResource(
         if (shuffleEnabled) R.string.player_shuffle_on else R.string.player_shuffle_off,
     )
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.Top,
     ) {
-        ModeTogglePill(
+        LabeledControl(
             icon = repeatIcon,
             label = repeatLabel,
             active = repeatMode != RepeatMode.OFF,
@@ -787,13 +926,36 @@ private fun PlaybackModeRow(
             },
             modifier = Modifier.weight(1f),
         )
-        ModeTogglePill(
-            icon = shuffleIcon,
+        LabeledControl(
+            icon = if (shuffleEnabled) Icons.Filled.ShuffleOn else Icons.Filled.Shuffle,
             label = shuffleLabel,
             active = shuffleEnabled,
+            toggleable = true,
             onClick = {
                 haptic(ExpressiveHaptic.Tap)
                 onToggleShuffle()
+            },
+            modifier = Modifier.weight(1f),
+        )
+        if (showSoundButton) {
+            LabeledControl(
+                icon = Icons.Filled.Tune,
+                label = stringResource(R.string.player_ctrl_sound),
+                active = false,
+                onClick = {
+                    haptic(ExpressiveHaptic.Tap)
+                    onSoundClick()
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        LabeledControl(
+            icon = Icons.AutoMirrored.Filled.QueueMusic,
+            label = stringResource(R.string.player_ctrl_queue),
+            active = false,
+            onClick = {
+                haptic(ExpressiveHaptic.Tap)
+                onQueueClick()
             },
             modifier = Modifier.weight(1f),
         )
@@ -801,22 +963,23 @@ private fun PlaybackModeRow(
 }
 
 @Composable
-private fun ModeTogglePill(
+private fun LabeledControl(
     icon: ImageVector,
     label: String,
     active: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    toggleable: Boolean = false,
 ) {
     val effects = MidiPigeonThemeDefaults.motionScheme.defaultEffectsSpec<androidx.compose.ui.graphics.Color>()
     val bg by animateColorAsState(
         targetValue = if (active) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
+            MaterialTheme.colorScheme.surfaceContainerHigh
         },
         animationSpec = effects,
-        label = "modePillBg",
+        label = "ctrlBg",
     )
     val fg by animateColorAsState(
         targetValue = if (active) {
@@ -825,40 +988,51 @@ private fun ModeTogglePill(
             MaterialTheme.colorScheme.onSurfaceVariant
         },
         animationSpec = effects,
-        label = "modePillFg",
+        label = "ctrlFg",
     )
+    val interaction = if (toggleable) {
+        Modifier.toggleable(value = active, role = Role.Switch, onValueChange = { onClick() })
+    } else {
+        Modifier.clickable(role = Role.Button, onClick = onClick)
+    }
 
-    Surface(
-        color = bg,
-        contentColor = fg,
-        shape = CircleShape,
+    Column(
         modifier = modifier
-            .defaultMinSize(minHeight = 44.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick),
+            .clip(ExpressiveShapes.large)
+            .then(interaction)
+            .padding(vertical = 6.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
+        Surface(
+            color = bg,
+            contentColor = fg,
+            shape = CircleShape,
+            modifier = Modifier.size(width = 56.dp, height = 36.dp),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = if (active) {
-                    MidiPigeonThemeDefaults.expressiveType.labelLargeEmphasized
-                } else {
-                    MaterialTheme.typography.labelLarge
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
+        Text(
+            text = label,
+            style = if (active) {
+                MidiPigeonThemeDefaults.expressiveType.labelMediumEmphasized
+            } else {
+                MaterialTheme.typography.labelMedium
+            },
+            color = if (active) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -1081,36 +1255,31 @@ private fun StepperControlTile(
 }
 
 /**
- * M3E 播放列表底部表单：
- * - 「当前队列」：实时响应式队列、循环/随机切换、存为歌单、清空、上移/下移、移除与点播
- * - 「我的播放列表」：已保存的自定义歌单列表，一键播放/随机/删除
+ * Queue sheet: the live play queue only (reorder, remove, jump), plus 存为播放列表 and 清空.
+ * Saved playlists are managed in the 播放列表 tab; repeat/shuffle live on the Now Playing page.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QueueAndPlaylistsBottomSheet(
+private fun QueueBottomSheet(
     queueItems: List<QueueDisplayItem>,
-    playlists: List<Playlist>,
-    repeatMode: RepeatMode,
-    shuffleEnabled: Boolean,
-    showFilename: Boolean,
-    onToggleShowFilename: () -> Unit,
-    onCycleRepeatMode: () -> Unit,
-    onToggleShuffle: () -> Unit,
     onSelectQueueIndex: (Int) -> Unit,
     onMoveQueueItem: (Int, Int) -> Unit,
     onRemoveQueueItem: (Int) -> Unit,
     onClearQueue: () -> Unit,
     onSaveQueueAsPlaylist: (String) -> Unit,
-    onPlayPlaylist: (Playlist, Boolean) -> Unit,
-    onDeletePlaylist: (Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = rememberHaptics()
     val motion = MidiPigeonThemeDefaults.motionScheme
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showSaveDialog by remember { mutableStateOf(false) }
-    var pendingDeletePlaylist by remember { mutableStateOf<Playlist?>(null) }
+    var showClearConfirm by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val currentIndex = queueItems.indexOfFirst { it.isCurrent }
+
+    LaunchedEffect(Unit) {
+        if (currentIndex > 0) listState.scrollToItem((currentIndex - 1).coerceAtLeast(0))
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1134,354 +1303,75 @@ private fun QueueAndPlaylistsBottomSheet(
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    text = stringResource(R.string.player_queue),
+                    text = stringResource(R.string.player_queue_title, queueItems.size),
                     style = MidiPigeonThemeDefaults.expressiveType.headlineSmallEmphasized,
                 )
             }
 
-            ExpressiveConnectedButtonGroup(
-                options = listOf(
-                    stringResource(R.string.player_sheet_tab_queue, queueItems.size),
-                    stringResource(R.string.player_sheet_tab_playlists, playlists.size),
-                ),
-                selectedIndex = selectedTab,
-                onSelect = { selectedTab = it },
-            )
-
-            if (selectedTab == 0) {
-                // 队列工具条：循环 / 随机 / 存为歌单 / 清空
+            if (queueItems.isNotEmpty()) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val repeatIcon = when (repeatMode) {
-                        RepeatMode.OFF -> Icons.Filled.Repeat
-                        RepeatMode.ALL -> Icons.Filled.RepeatOn
-                        RepeatMode.ONE -> Icons.Filled.RepeatOneOn
-                    }
-                    val repeatLabel = stringResource(
-                        when (repeatMode) {
-                            RepeatMode.OFF -> R.string.player_repeat_off
-                            RepeatMode.ALL -> R.string.player_repeat_all
-                            RepeatMode.ONE -> R.string.player_repeat_one
+                    SheetActionChip(
+                        icon = Icons.AutoMirrored.Filled.PlaylistAdd,
+                        label = stringResource(R.string.player_queue_save),
+                        onClick = {
+                            haptic(ExpressiveHaptic.Tap)
+                            showSaveDialog = true
                         },
                     )
                     SheetActionChip(
-                        icon = repeatIcon,
-                        label = repeatLabel,
-                        highlighted = repeatMode != RepeatMode.OFF,
+                        icon = Icons.Filled.DeleteSweep,
+                        label = stringResource(R.string.player_queue_clear),
                         onClick = {
                             haptic(ExpressiveHaptic.Tap)
-                            onCycleRepeatMode()
+                            showClearConfirm = true
                         },
                     )
-                    SheetActionChip(
-                        icon = if (shuffleEnabled) Icons.Filled.ShuffleOn else Icons.Filled.Shuffle,
-                        label = stringResource(
-                            if (shuffleEnabled) R.string.player_shuffle_on else R.string.player_shuffle_off,
-                        ),
-                        highlighted = shuffleEnabled,
-                        onClick = {
-                            haptic(ExpressiveHaptic.Tap)
-                            onToggleShuffle()
-                        },
-                    )
-                    SheetActionChip(
-                        icon = Icons.Filled.Description,
-                        label = stringResource(R.string.player_show_filename),
-                        highlighted = showFilename,
-                        onClick = {
-                            haptic(ExpressiveHaptic.Tap)
-                            onToggleShowFilename()
-                        },
-                    )
-                    if (queueItems.isNotEmpty()) {
-                        SheetActionChip(
-                            icon = Icons.AutoMirrored.Filled.PlaylistAdd,
-                            label = stringResource(R.string.player_queue_save),
-                            highlighted = false,
+                }
+            }
+
+            if (queueItems.isEmpty()) {
+                ExpressiveEmptyState(
+                    icon = Icons.AutoMirrored.Filled.QueueMusic,
+                    title = stringResource(R.string.player_queue_empty),
+                )
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 440.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    contentPadding = PaddingValues(vertical = 2.dp),
+                ) {
+                    itemsIndexed(
+                        items = queueItems,
+                        key = { idx, item -> "${idx}_${item.uri}" },
+                    ) { idx, item ->
+                        QueueRow(
+                            item = item,
+                            index = idx,
+                            count = queueItems.size,
                             onClick = {
                                 haptic(ExpressiveHaptic.Tap)
-                                showSaveDialog = true
+                                onSelectQueueIndex(idx)
                             },
-                        )
-                        SheetActionChip(
-                            icon = Icons.Filled.DeleteSweep,
-                            label = stringResource(R.string.player_queue_clear),
-                            highlighted = false,
-                            onClick = {
-                                haptic(ExpressiveHaptic.Confirm)
-                                onClearQueue()
+                            onMoveUp = {
+                                haptic(ExpressiveHaptic.Tick)
+                                onMoveQueueItem(idx, idx - 1)
                             },
+                            onMoveDown = {
+                                haptic(ExpressiveHaptic.Tick)
+                                onMoveQueueItem(idx, idx + 1)
+                            },
+                            onRemove = {
+                                haptic(ExpressiveHaptic.Tap)
+                                onRemoveQueueItem(idx)
+                            },
+                            modifier = Modifier.animateItem(placementSpec = motion.defaultSpatialSpec()),
                         )
-                    }
-                }
-
-                if (queueItems.isEmpty()) {
-                    ExpressiveEmptyState(
-                        icon = Icons.AutoMirrored.Filled.QueueMusic,
-                        title = stringResource(R.string.player_queue_empty),
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 400.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        contentPadding = PaddingValues(vertical = 2.dp),
-                    ) {
-                        itemsIndexed(
-                            items = queueItems,
-                            key = { idx, item -> "${idx}_${item.uri}" },
-                        ) { idx, item ->
-                            ExpressiveGroupedRowSurface(
-                                index = idx,
-                                count = queueItems.size,
-                                selected = item.isCurrent,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                onClick = {
-                                    haptic(ExpressiveHaptic.Tap)
-                                    onSelectQueueIndex(idx)
-                                },
-                                modifier = Modifier.animateItem(
-                                    placementSpec = motion.defaultSpatialSpec(),
-                                ),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    ExpressiveShapeAvatar(
-                                        shape = if (item.isCurrent) {
-                                            ExpressiveShapeKind.SoftBurst
-                                        } else {
-                                            ExpressiveShapeKind.Clover4
-                                        },
-                                        size = 36.dp,
-                                        containerColor = if (item.isCurrent) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceContainerHighest
-                                        },
-                                        contentColor = if (item.isCurrent) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                    ) {
-                                        if (item.isCurrent) {
-                                            Icon(
-                                                imageVector = Icons.Filled.GraphicEq,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        } else {
-                                            Text(
-                                                text = (idx + 1).toString(),
-                                                style = MidiPigeonThemeDefaults.expressiveType.dataSmall,
-                                            )
-                                        }
-                                    }
-
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                                    ) {
-                                        Text(
-                                            text = item.title,
-                                            style = if (item.isCurrent) {
-                                                MidiPigeonThemeDefaults.expressiveType.titleSmallEmphasized
-                                            } else {
-                                                MaterialTheme.typography.bodyMedium
-                                            },
-                                            color = if (item.isCurrent) {
-                                                MaterialTheme.colorScheme.onPrimaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurface
-                                            },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        val meta = listOfNotNull(
-                                            item.subtitle,
-                                            item.durationMs?.takeIf { it > 0L }?.let(::formatTime),
-                                        ).joinToString(" · ")
-                                        if (meta.isNotEmpty()) {
-                                            Text(
-                                                text = meta,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = if (item.isCurrent) {
-                                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(
-                                            onClick = {
-                                                haptic(ExpressiveHaptic.Tick)
-                                                onMoveQueueItem(idx, idx - 1)
-                                            },
-                                            enabled = idx > 0,
-                                            modifier = Modifier.size(36.dp),
-                                        ) {
-                                            Icon(
-                                                Icons.Filled.KeyboardArrowUp,
-                                                contentDescription = stringResource(R.string.player_queue_move_up),
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                haptic(ExpressiveHaptic.Tick)
-                                                onMoveQueueItem(idx, idx + 1)
-                                            },
-                                            enabled = idx < queueItems.lastIndex,
-                                            modifier = Modifier.size(36.dp),
-                                        ) {
-                                            Icon(
-                                                Icons.Filled.KeyboardArrowDown,
-                                                contentDescription = stringResource(R.string.player_queue_move_down),
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                haptic(ExpressiveHaptic.Tap)
-                                                onRemoveQueueItem(idx)
-                                            },
-                                            modifier = Modifier.size(36.dp),
-                                        ) {
-                                            Icon(
-                                                Icons.Filled.Close,
-                                                contentDescription = stringResource(R.string.player_queue_remove),
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                // 我的播放列表 Tab
-                if (playlists.isEmpty()) {
-                    ExpressiveEmptyState(
-                        icon = Icons.AutoMirrored.Filled.QueueMusic,
-                        title = stringResource(R.string.player_playlists_empty),
-                        supportingText = stringResource(R.string.player_playlists_empty_hint),
-                        heroShape = ExpressiveShapeKind.Sunny,
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 400.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        contentPadding = PaddingValues(vertical = 2.dp),
-                    ) {
-                        itemsIndexed(playlists, key = { _, p -> p.id }) { idx, playlist ->
-                            ExpressiveGroupedRowSurface(
-                                index = idx,
-                                count = playlists.size,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                onClick = {
-                                    if (playlist.songUris.isNotEmpty()) {
-                                        haptic(ExpressiveHaptic.Start)
-                                        onPlayPlaylist(playlist, false)
-                                    }
-                                },
-                                modifier = Modifier.animateItem(
-                                    placementSpec = motion.defaultSpatialSpec(),
-                                ),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    ExpressiveShapeAvatar(
-                                        shape = ExpressiveShapeKind.Sunny,
-                                        size = 42.dp,
-                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    ) {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.QueueMusic,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                                    ) {
-                                        Text(
-                                            text = playlist.name,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.player_queue_count, playlist.songCount),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(
-                                            onClick = {
-                                                haptic(ExpressiveHaptic.Start)
-                                                onPlayPlaylist(playlist, false)
-                                            },
-                                            enabled = playlist.songUris.isNotEmpty(),
-                                        ) {
-                                            Icon(
-                                                Icons.Filled.PlayArrow,
-                                                contentDescription = stringResource(R.string.player_playlist_play),
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                haptic(ExpressiveHaptic.Start)
-                                                onPlayPlaylist(playlist, true)
-                                            },
-                                            enabled = playlist.songUris.isNotEmpty(),
-                                        ) {
-                                            Icon(
-                                                Icons.Filled.Shuffle,
-                                                contentDescription = stringResource(R.string.player_playlist_shuffle),
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                haptic(ExpressiveHaptic.Tap)
-                                                pendingDeletePlaylist = playlist
-                                            },
-                                        ) {
-                                            Icon(
-                                                Icons.Filled.DeleteOutline,
-                                                contentDescription = stringResource(R.string.player_playlist_delete),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -1517,7 +1407,6 @@ private fun QueueAndPlaylistsBottomSheet(
                             haptic(ExpressiveHaptic.Confirm)
                             onSaveQueueAsPlaylist(trimmed)
                             showSaveDialog = false
-                            selectedTab = 1
                         }
                     },
                     enabled = name.isNotBlank(),
@@ -1534,20 +1423,20 @@ private fun QueueAndPlaylistsBottomSheet(
         )
     }
 
-    pendingDeletePlaylist?.let { target ->
+    if (showClearConfirm) {
         AlertDialog(
-            onDismissRequest = { pendingDeletePlaylist = null },
+            onDismissRequest = { showClearConfirm = false },
             shape = ExpressiveShapes.extraLarge,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = {
                 Text(
-                    text = stringResource(R.string.player_playlist_delete_confirm_title),
+                    text = stringResource(R.string.player_queue_clear_confirm_title),
                     style = MidiPigeonThemeDefaults.expressiveType.titleLargeEmphasized,
                 )
             },
             text = {
                 Text(
-                    text = stringResource(R.string.player_playlist_delete_confirm_body, target.name),
+                    text = stringResource(R.string.player_queue_clear_confirm_body, queueItems.size),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1556,8 +1445,8 @@ private fun QueueAndPlaylistsBottomSheet(
                 ExpressiveMorphingButton(
                     onClick = {
                         haptic(ExpressiveHaptic.Confirm)
-                        onDeletePlaylist(target.id)
-                        pendingDeletePlaylist = null
+                        showClearConfirm = false
+                        onClearQueue()
                     },
                     minHeight = 44.dp,
                     colors = ButtonDefaults.buttonColors(
@@ -1565,11 +1454,11 @@ private fun QueueAndPlaylistsBottomSheet(
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
                 ) {
-                    Text(stringResource(R.string.player_playlist_delete))
+                    Text(stringResource(R.string.player_queue_clear))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeletePlaylist = null }) {
+                TextButton(onClick = { showClearConfirm = false }) {
                     Text(stringResource(R.string.player_cancel))
                 }
             },
@@ -1578,41 +1467,276 @@ private fun QueueAndPlaylistsBottomSheet(
 }
 
 @Composable
+private fun QueueRow(
+    item: QueueDisplayItem,
+    index: Int,
+    count: Int,
+    onClick: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ExpressiveGroupedRowSurface(
+        index = index,
+        count = count,
+        selected = item.isCurrent,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+        onClick = onClick,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ExpressiveShapeAvatar(
+                shape = if (item.isCurrent) ExpressiveShapeKind.SoftBurst else ExpressiveShapeKind.Clover4,
+                size = 36.dp,
+                containerColor = if (item.isCurrent) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+                contentColor = if (item.isCurrent) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            ) {
+                if (item.isCurrent) {
+                    Icon(
+                        imageVector = Icons.Filled.GraphicEq,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                } else {
+                    Text(
+                        text = (index + 1).toString(),
+                        style = MidiPigeonThemeDefaults.expressiveType.dataSmall,
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = item.title,
+                    style = if (item.isCurrent) {
+                        MidiPigeonThemeDefaults.expressiveType.titleSmallEmphasized
+                    } else {
+                        MaterialTheme.typography.bodyMedium
+                    },
+                    color = if (item.isCurrent) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val meta = listOfNotNull(
+                    item.subtitle,
+                    item.durationMs?.takeIf { it > 0L }?.let(::formatTime),
+                ).joinToString(" · ")
+                if (meta.isNotEmpty()) {
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (item.isCurrent) {
+                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onMoveUp, enabled = index > 0) {
+                    Icon(
+                        Icons.Filled.KeyboardArrowUp,
+                        contentDescription = stringResource(R.string.player_queue_move_up),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                IconButton(onClick = onMoveDown, enabled = index < count - 1) {
+                    Icon(
+                        Icons.Filled.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.player_queue_move_down),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                IconButton(onClick = onRemove) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.player_queue_remove),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 调音 sheet (compact widths): master volume, tempo and transpose — the performance controls
+ * people tweak while listening — plus a shortcut to soundfont / EQ settings.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SoundBottomSheet(
+    masterVolume: Float,
+    onMasterVolumeChange: (Float) -> Unit,
+    tempoScale: Float,
+    transpose: Int,
+    onTempoScaleChange: (Float) -> Unit,
+    onTransposeChange: (Int) -> Unit,
+    onOpenSoundSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val haptic = rememberHaptics()
+    val anyModified = abs(tempoScale - 1f) > 0.01f || transpose != 0 || abs(masterVolume - 1f) > 0.01f
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.player_sound_eyebrow),
+                        style = MidiPigeonThemeDefaults.expressiveType.eyebrow,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = stringResource(R.string.player_sound_title),
+                        style = MidiPigeonThemeDefaults.expressiveType.headlineSmallEmphasized,
+                    )
+                }
+                if (anyModified) {
+                    TextButton(
+                        onClick = {
+                            haptic(ExpressiveHaptic.Confirm)
+                            onTempoScaleChange(1f)
+                            onTransposeChange(0)
+                            onMasterVolumeChange(1f)
+                        },
+                    ) {
+                        Text(stringResource(R.string.player_sound_reset_all))
+                    }
+                }
+            }
+
+            VolumeTempoTransposeCard(
+                masterVolume = masterVolume,
+                onMasterVolumeChange = onMasterVolumeChange,
+                tempoScale = tempoScale,
+                transpose = transpose,
+                onTempoScaleChange = onTempoScaleChange,
+                onTransposeChange = onTransposeChange,
+            )
+
+            ExpressiveGroupedRowSurface(
+                index = 0,
+                count = 1,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                onClick = {
+                    haptic(ExpressiveHaptic.Tap)
+                    onOpenSoundSettings()
+                },
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    ExpressiveShapeAvatar(
+                        shape = ExpressiveShapeKind.Cookie6,
+                        size = 40.dp,
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    ) {
+                        Icon(Icons.Filled.Piano, contentDescription = null, modifier = Modifier.size(20.dp))
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.player_sound_settings),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.player_sound_settings_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SheetActionChip(
     icon: ImageVector,
     label: String,
-    highlighted: Boolean,
     onClick: () -> Unit,
 ) {
     Surface(
-        color = if (highlighted) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        contentColor = if (highlighted) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         shape = CircleShape,
         modifier = Modifier
+            .defaultMinSize(minHeight = 40.dp)
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(18.dp),
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
             )
         }
