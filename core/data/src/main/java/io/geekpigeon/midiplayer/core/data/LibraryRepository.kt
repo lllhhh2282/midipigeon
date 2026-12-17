@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Library facade for the UI / playback layers (plan §7).
+ * Library facade for the UI / playback layers.
  *
  * Construct with [create] at the app edge (Hilt provider or Application init);
  * everything inside is plain constructor injection. Exposes domain models from
@@ -46,7 +46,7 @@ class LibraryRepository(
 
     data class SyncStats(val added: Int, val updated: Int, val removed: Int, val failed: Int)
 
-    // ---- Library browsing (plan §8: 全部/专辑/艺术家/文件夹/收藏/最近) ----
+    // ---- Library browsing (全部/专辑/艺术家/文件夹/收藏/最近) ----
 
     fun observeSongs(): Flow<List<Song>> =
         db.songDao().observeAll().map { list -> list.map(SongEntity::toDomain) }
@@ -54,7 +54,7 @@ class LibraryRepository(
     fun observeSong(uri: String): Flow<Song?> =
         db.songDao().observeByUri(uri).map { it?.toDomain() }
 
-    /** Detail-page view (plan §7.3): song + lyrics / copyright / time & key signature. */
+    /** Detail-page view: song + lyrics / copyright / time & key signature. */
     fun observeSongDetail(songUri: String): Flow<SongDetail?> =
         db.songDao().observeByUri(songUri).map { it?.toDetail() }
 
@@ -95,7 +95,7 @@ class LibraryRepository(
 
     // ---- Import / sync (scan + metadata + incremental update) ----
 
-    /** Imports one document shared by another app (plan §7.1「最近使用的文档/分享」). */
+    /** Imports one document shared by another app (recent documents / share). */
     suspend fun importSingleFile(uri: Uri, displayName: String, sizeBytes: Long): Result<Song> =
         importer.import(
             uri = uri.toString(),
@@ -154,7 +154,7 @@ class LibraryRepository(
         }
     }
 
-    // ---- Mixer presets (plan §7.2: songUri "" = global default) ----
+    // ---- Mixer presets (songUri "" = global default) ----
 
     fun observeGlobalMixerPresets(): Flow<List<ChannelMixerState>> =
         db.mixerPresetDao().observeGlobal().map { list -> list.map(MixerPresetEntity::toDomain) }

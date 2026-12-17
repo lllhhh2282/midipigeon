@@ -40,7 +40,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-/** 输出路由模式（plan §9：内放+外发 / 仅外发 / 内放）。 */
+/** 输出路由模式：内放+外发 / 仅外发 / 内放。 */
 enum class OutputRouteMode {
     /** 内放 + 外发：本地合成出声，同时把播放事件转发到外部音源。 */
     INTERNAL_AND_EXTERNAL,
@@ -78,7 +78,7 @@ data class MidiIoState(
 )
 
 /**
- * MIDI IO 编排（T4.1–T4.3，plan §9）：
+ * MIDI IO 编排：
  *
  * **输入（T4.1）**：`MidiManager` 枚举 + 插拔监听（[MidiManager.DeviceCallback]）；
  * USB 设备走 `UsbManager.requestPermission` 权限流；BLE 设备依赖 API 31+

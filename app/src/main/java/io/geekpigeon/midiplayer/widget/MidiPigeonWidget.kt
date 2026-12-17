@@ -39,7 +39,7 @@ import io.geekpigeon.midiplayer.core.model.PlaybackStatus
 import io.geekpigeon.midiplayer.core.model.SongDisplayName
 import kotlinx.coroutines.flow.first
 
-/** 未在播放时的占位曲名（plan §9：曲名回退）。 */
+/** 未在播放时的占位曲名（曲名回退）。 */
 private const val IDLE_TITLE = "未在播放"
 
 /**
@@ -67,7 +67,7 @@ private data class WidgetView(
 )
 
 /**
- * MIDIPigeon 桌面小部件（plan §9 / T6.2）：曲名 + 播放/暂停/上一首/下一首。
+ * MIDIPigeon 桌面小部件：曲名 + 播放/暂停/上一首/下一首。
  * 每次 [provideGlance] 从 PlaybackController 状态流取快照渲染；状态驱动的
  * 刷新由 [MidiPigeonWidgetReceiver] 启动的 [WidgetStateObserver] 负责——
  * 只在存在实例时触发 update（见观察器），本类不自行订阅流。

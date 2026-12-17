@@ -31,7 +31,7 @@ fun SongEntity.toDomain(): Song = Song(
 )
 
 /**
- * §7.3 detail mapping: the metadata columns are stored in importer-encoded
+ * Song detail mapping: the metadata columns are stored in importer-encoded
  * form (lyrics newline-joined, time signature "n/d", key signature "sf:major"),
  * decoded here into the domain types shared with contract A's MidiMeta.
  */

@@ -1,6 +1,6 @@
 # Copyright (C) 2026 GeekPigeon
 #!/usr/bin/env python3
-"""16KB LOAD-segment alignment check for every produced .so (plan 3.2 / contract E).
+"""16KB LOAD-segment alignment check for every produced .so (contract E).
 
 For each .so under native/dist/<abi>/ and app/src/main/jniLibs/<abi>/, every
 LOAD segment's Align must be 0x4000 (16384), i.e. what

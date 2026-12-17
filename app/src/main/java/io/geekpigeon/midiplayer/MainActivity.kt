@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
         handleMidiIntent(intent)
     }
 
-    /** plan §7.1: open a single MIDI file shared/viewed from other apps. */
+    /** Open a single MIDI file shared/viewed from other apps. */
     private fun handleMidiIntent(intent: Intent?) {
         val uri: Uri = when (intent?.action) {
             Intent.ACTION_VIEW -> intent.data

@@ -24,7 +24,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * 离线导出前台服务（T3.5, plan §10；manifest 已声明
+ * 离线导出前台服务（manifest 已声明
  * `foregroundServiceType="mediaPlayback"`）。
  *
  * - 经 [start] 以 startForegroundService 拉起，[onStartCommand] 同步进前台
@@ -153,7 +153,7 @@ class ExportService : Service() {
         private const val EXTRA_DISPLAY_NAME = "io.geekpigeon.midiplayer.core.midiio.extra.DISPLAY_NAME"
 
         /**
-         * UI 入口：以前台服务发起离线导出（plan §10 全链路：
+         * UI 入口：以前台服务发起离线导出（全链路：
          * CreateDocument 取 [outUri] → 此处 → 完成/失败通知）。
          */
         fun start(

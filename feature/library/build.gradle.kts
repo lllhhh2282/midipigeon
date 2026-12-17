@@ -30,6 +30,6 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation(libs.androidx.room.runtime) // detail page reads §7.3 metadata columns (see SongDetailViewModel)
+    implementation(libs.androidx.room.runtime) // detail page reads extended metadata columns (see SongDetailViewModel)
     implementation(libs.kotlinx.coroutines.android)
 }

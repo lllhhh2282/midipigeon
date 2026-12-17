@@ -127,7 +127,7 @@ private const val LIBRARY_UI_PREFS = "library_ui"
 private const val KEY_SONG_SORT = "song_sort"
 
 /**
- * Library home (plan 三.3): pill search across title / artist / album / file name, 歌曲 · 专辑 ·
+ * Library home: pill search across title / artist / album / file name, 歌曲 · 专辑 ·
  * 艺术家 · 文件夹 segments, 收藏 / 最近播放 quick-access cards, a persisted sort menu, group rows that
  * open dedicated [LibraryGroupScreen] pages, and long-press multi-select with batch queue /
  * playlist / favorite actions. Playlists live in their own tab; file-name display lives in Settings

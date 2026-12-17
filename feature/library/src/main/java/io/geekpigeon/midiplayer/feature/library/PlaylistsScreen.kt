@@ -65,7 +65,7 @@ import io.geekpigeon.midiplayer.core.ui.theme.rememberHaptics
 import kotlinx.coroutines.launch
 
 /**
- * 播放列表 tab（plan 三.4）：分组行列表（形状头像 · 名称 · 「n 首 · 总时长」· 快速播放），
+ * 播放列表 tab：分组行列表（形状头像 · 名称 · 「n 首 · 总时长」· 快速播放），
  * 点击进入详情；可收起的「新建播放列表」扩展 FAB；空状态带创建 CTA 与其他创建途径说明。
  *
  * [contentPadding] 由应用外壳传入（底部迷你播放器占位），叠加到列表底部与 FAB。

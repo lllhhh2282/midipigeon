@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
  * 职责：
  * - 音频焦点：`requestAudioFocus(GAIN)` 抢占；LOSS→暂停、LOSS_TRANSIENT→
  *   暂停并记住自动恢复、CAN_DUCK→降音量（controller duck 回流）、
- *   GAIN→解除 duck 并按需恢复播放（plan §5）。
+ *   GAIN→解除 duck 并按需恢复播放。
  * - 拔出耳机（ACTION_AUDIO_BECOMING_NOISY）→暂停。
  *
  * 生命周期：由 [MidiPigeonMediaSessionService] 以 BIND_AUTO_CREATE 绑定
@@ -126,7 +126,7 @@ class PlaybackService : Service() {
             AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(attrs)
                 .setOnAudioFocusChangeListener(focusListener)
-                .setWillPauseWhenDucked(false) // duck 走降音量（plan §5）
+                .setWillPauseWhenDucked(false) // duck 走降音量
                 .build()
         } else {
             null

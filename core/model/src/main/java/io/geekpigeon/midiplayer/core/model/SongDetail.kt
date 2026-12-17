@@ -2,7 +2,7 @@
 package io.geekpigeon.midiplayer.core.model
 
 /**
- * Detail-page view of a song (plan §7.3): the base [Song] plus the metadata
+ * Detail-page view of a song: the base [Song] plus the metadata
  * the importer persisted from the SMF meta events — lyrics lines, copyright,
  * time signature and key signature. Signature shapes mirror contract A's
  * MidiMeta: timeSignature = (分子, 分母), keySignature = (升/降号数, 大调=true).

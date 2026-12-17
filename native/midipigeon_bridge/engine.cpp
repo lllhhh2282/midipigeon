@@ -525,7 +525,7 @@ int64_t Engine::positionMs() {
 
 namespace {
 
-// ---- WAV writer: RIFF/WAVE 16-bit PCM stereo, no external deps (plan §10). ----
+// ---- WAV writer: RIFF/WAVE 16-bit PCM stereo, no external deps. ----
 class WavWriter {
 public:
     explicit WavWriter(const char* path) {

@@ -87,7 +87,7 @@ import io.geekpigeon.midiplayer.core.ui.theme.rememberHaptics
 import kotlinx.coroutines.launch
 
 /**
- * 播放列表详情（plan 三.4）：大标题顶栏（返回 · 名称 · 更多：重命名 / 删除），
+ * 播放列表详情：大标题顶栏（返回 · 名称 · 更多：重命名 / 删除），
  * 「播放全部 + 随机播放」主操作对，曲目行（点击从该位置播放、上移 / 下移、
  * 更多：下一首播放 / 加入队列 / 歌曲详情 / 移出列表，移出可撤销）。
  * 播放列表被删除（或不存在）时自动调用 [onBack]。系统预测返回由 NavHost 处理。

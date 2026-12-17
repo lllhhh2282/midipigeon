@@ -74,7 +74,7 @@ private const val NOTE_BUCKET_MS = 1_000L
 private const val OSCILLOSCOPE_WINDOW = 8192
 
 /**
- * 播放页可视化区（plan §8）：M3E 互联切换按钮组 + tonal `shape-xl` 舞台容器。
+ * 播放页可视化区：M3E 互联切换按钮组 + tonal `shape-xl` 舞台容器。
  * 只 compose 选中模式的分支——未选中视图的 flow 订阅随组合退出而取消（电量友好）。
  */
 @Composable

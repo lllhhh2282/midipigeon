@@ -92,7 +92,7 @@ import kotlinx.coroutines.launch
 
 /**
  * T2.3 metadata detail page: favorite toggle, 0–5 star rating, parsed MIDI
- * metadata (拍号/调号/版权/歌词), track list, queue & playlist actions (plan §7.3).
+ * metadata (拍号/调号/版权/歌词), track list, queue & playlist actions.
  */
 @Composable
 fun SongDetailScreen(

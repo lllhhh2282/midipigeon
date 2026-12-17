@@ -8,7 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Recursive SAF scanner (plan §7.1): walks a granted document tree via
+ * Recursive SAF scanner: walks a granted document tree via
  * DocumentsContract (androidx.documentfile is intentionally not used — it is
  * not in the shared catalog) and collects MIDI files by extension, with a
  * MIME-type fallback for providers that misreport names.
@@ -75,7 +75,7 @@ class MidiTreeScanner(private val contentResolver: ContentResolver) {
         }
     }
 
-    /** plan §7.1: extension match first, MIME as the fallback. */
+    /** Extension match first, MIME as the fallback. */
     private fun isMidiFile(displayName: String, mime: String): Boolean {
         val ext = displayName.substringAfterLast('.', "").lowercase()
         if (ext in MIDI_EXTENSIONS) return true
@@ -92,7 +92,7 @@ class MidiTreeScanner(private val contentResolver: ContentResolver) {
             DocumentsContract.Document.COLUMN_SIZE,
         )
 
-        /** plan §7.1 extension list. */
+        /** Supported MIDI file extensions. */
         val MIDI_EXTENSIONS = setOf("mid", "midi", "kar", "rmi", "xmf")
 
         /** Hard cap on metadata read size (MIDI files are tiny; guards against provider weirdness). */

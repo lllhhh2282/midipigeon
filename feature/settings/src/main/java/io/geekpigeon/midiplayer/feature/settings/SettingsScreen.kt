@@ -104,7 +104,7 @@ import io.geekpigeon.midiplayer.core.ui.theme.rememberReducedMotion
 import io.geekpigeon.midiplayer.core.ui.theme.statePulse
 
 /**
- * 设置页（plan 三.5）：分组 = 音频（音色库管理入口 + 当前生效回显、EQ 预设曲线与药丸、
+ * 设置页：分组 = 音频（音色库管理入口 + 当前生效回显、EQ 预设曲线与药丸、
  * 「移调作用打击乐」）· 播放与曲库（优先显示文件名、点歌后打开播放页）· 关于
  * （versionName + 开源许可证页、debug 构建「运行诊断」入口）。
  *

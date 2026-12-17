@@ -18,7 +18,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * 离线导出编排（T3.5, plan §10；P6 重写为快照隔离渲染）：
+ * 离线导出编排（快照隔离渲染）：
  * 把「当前已装载的 MIDI 曲目」离线渲染成 WAV/OGG 并经 SAF 写出。
  *
  * 管线（用户反馈驱动的三处硬约束）：

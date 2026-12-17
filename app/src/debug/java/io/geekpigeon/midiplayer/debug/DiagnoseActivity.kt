@@ -62,7 +62,7 @@ interface DiagnosePlaybackEntryPoint {
 }
 
 /**
- * Device-side self-diagnose page (plan §13.1) — the only runtime-verification
+ * Device-side self-diagnose page — the only runtime-verification
  * vehicle of the project. Debug builds only (declared in src/debug manifest).
  *
  * Every check prints one single-line JSON to logcat (tag [TAG]):
@@ -146,7 +146,7 @@ class DiagnoseActivity : ComponentActivity() {
         }
     }
 
-    // ----- checks (plan §13.1 list; additions follow milestone progress) -----
+    // ----- checks -----
 
     private fun buildChecks(): List<CheckSpec> = listOf(
         CheckSpec("native_load", body = {
@@ -251,7 +251,7 @@ class DiagnoseActivity : ComponentActivity() {
         }),
     )
 
-    /** 16KB LOAD-alignment echo (plan §13.1): parse the ELF header of the
+    /** 16KB LOAD-alignment echo: parse the ELF header of the
      *  bundled libmidipigeon.so straight from the APK, no readelf on device. */
     private fun checkElfAlign(): String {
         val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: error("no supported ABI")

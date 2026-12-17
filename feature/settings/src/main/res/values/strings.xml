@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Copyright (C) 2026 GeekPigeon -->
 <resources>
-    <!-- 设置页（plan §8 页面5，T6.3） -->
+    <!-- 设置页 -->
     <string name="settings_title">设置</string>
     <string name="settings_back">返回</string>
     <string name="settings_section_audio">音频</string>

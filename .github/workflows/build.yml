@@ -49,9 +49,9 @@ jobs:
           retention-days: 14
 
   release:
-    # Signed release APK with cross-compiled native libraries — runs on version
-    # tags (and manually). The jniLibs are gitignored, so the native build must
-    # happen here before assembleRelease.
+    # Signed per-ABI release APKs (+ universal) with cross-compiled native
+    # libraries — runs on version tags (and manually). The jniLibs are
+    # gitignored, so the native build must happen here before assembleRelease.
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     permissions:
       contents: write
@@ -94,7 +94,7 @@ jobs:
         run: |
           echo "$MP_KEYSTORE_BASE64" | base64 -d > /tmp/midiplayer-release.jks
 
-      - name: assembleRelease (signed)
+      - name: assembleRelease (signed, per-ABI + universal)
         env:
           MP_KEYSTORE_PATH: /tmp/midiplayer-release.jks
           MP_STORE_PASSWORD: ${{ secrets.MP_STORE_PASSWORD }}
@@ -102,11 +102,35 @@ jobs:
           MP_KEY_ALIAS: midipigeon
         run: ./gradlew :app:assembleRelease --console=plain
 
-      - name: Upload signed APK
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f /tmp/midiplayer-release.jks
+
+      - name: Verify & stage signed APKs
+        run: |
+          python3 scripts/verify-release-apks.py app/build/outputs/apk/release
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            LABEL="${GITHUB_REF_NAME}"
+          else
+            VERSION_NAME="$(python3 -c "import json; print(json.load(open('app/build/outputs/apk/release/output-metadata.json'))['elements'][0]['versionName'])")"
+            LABEL="v${VERSION_NAME}"
+          fi
+
+          rm -rf build/release-dist
+          mkdir -p build/release-dist
+          for target in arm64-v8a armeabi-v7a x86_64 universal; do
+            cp "app/build/outputs/apk/release/app-${target}-release.apk" \
+               "build/release-dist/midipigeon-${LABEL}-${target}.apk"
+          done
+          (cd build/release-dist && sha256sum midipigeon-*.apk > SHA256SUMS.txt)
+          cat build/release-dist/SHA256SUMS.txt
+
+      - name: Upload signed APKs
         uses: actions/upload-artifact@v4
         with:
           name: app-release-signed
-          path: app/build/outputs/apk/release/app-release.apk
+          path: build/release-dist/*
           retention-days: 30
 
       - name: Publish GitHub Release
@@ -115,11 +139,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF_NAME}"
-          APK="app/build/outputs/apk/release/app-release.apk"
+          shopt -s nullglob
+          ASSETS=(build/release-dist/*.apk build/release-dist/SHA256SUMS.txt)
+          [ "${#ASSETS[@]}" -gt 0 ] || { echo "No release assets staged" >&2; exit 1; }
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" --clobber
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
           else
-            gh release create "$TAG" "$APK" \
+            gh release create "$TAG" "${ASSETS[@]}" \
               --title "$TAG" \
               --generate-notes
           fi

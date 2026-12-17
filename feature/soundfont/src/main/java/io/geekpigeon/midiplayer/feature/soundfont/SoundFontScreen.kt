@@ -87,7 +87,7 @@ import io.geekpigeon.midiplayer.core.ui.theme.rememberHaptics
 import io.geekpigeon.midiplayer.core.ui.theme.statePulse
 
 /**
- * 音色库管理页（plan §6）：列表项 = 文件名/大小/格式(sf2|sf3)/来源(files|assets)/
+ * 音色库管理页：列表项 = 文件名/大小/格式(sf2|sf3)/来源(files|assets)/
  * 激活态；操作 = SAF 导入（OpenDocument 复制进 files/soundfonts/）、删除
  * （assets 内置禁删）、激活（PlaybackController.setSoundFontPath + 内存记录）。
  *

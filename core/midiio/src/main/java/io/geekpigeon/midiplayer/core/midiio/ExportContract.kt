@@ -6,7 +6,7 @@ import android.net.Uri
 import io.geekpigeon.midiplayer.core.synth.RenderFormat
 
 /**
- * 离线导出的 SAF CreateDocument 契约封装（T3.5, plan §10）。
+ * 离线导出的 SAF CreateDocument 契约封装。
  *
  * 冻结事实：
  * - WAV 导出的 MIME 固定为 [MIME_WAV]（"audio/wav"），OGG 为 [MIME_OGG]
@@ -33,7 +33,7 @@ object ExportContract {
     }
 
     /**
-     * `ACTION_CREATE_DOCUMENT` Intent 工厂（plan §10：SAF 选保存位置）。
+     * `ACTION_CREATE_DOCUMENT` Intent 工厂（SAF 选保存位置）。
      * 与标准 CreateDocument 契约等价，供不便使用 ActivityResultContract
      * 的调用点直接使用。
      */

@@ -17,7 +17,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
@@ -109,12 +111,17 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -185,6 +192,11 @@ fun PlayerScreen(
     onCollapse: () -> Unit = {},
     onOpenSongDetail: (String) -> Unit = {},
     onOpenSoundSettings: () -> Unit = {},
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    onHeaderDragStart: (() -> Unit)? = null,
+    onHeaderDragDelta: ((Float) -> Unit)? = null,
+    onHeaderDragEnd: ((velocityY: Float) -> Unit)? = null,
+    onHeaderDragCancel: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsState()
     val events by viewModel.currentEvents.collectAsStateWithLifecycle()
@@ -211,6 +223,11 @@ fun PlayerScreen(
         onCollapse = onCollapse,
         onOpenSongDetail = onOpenSongDetail,
         onOpenSoundSettings = onOpenSoundSettings,
+        containerColor = containerColor,
+        onHeaderDragStart = onHeaderDragStart,
+        onHeaderDragDelta = onHeaderDragDelta,
+        onHeaderDragEnd = onHeaderDragEnd,
+        onHeaderDragCancel = onHeaderDragCancel,
     )
 }
 
@@ -238,6 +255,11 @@ internal fun PlayerScreenContent(
     onCollapse: () -> Unit = {},
     onOpenSongDetail: (String) -> Unit = {},
     onOpenSoundSettings: () -> Unit = {},
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    onHeaderDragStart: (() -> Unit)? = null,
+    onHeaderDragDelta: ((Float) -> Unit)? = null,
+    onHeaderDragEnd: ((velocityY: Float) -> Unit)? = null,
+    onHeaderDragCancel: (() -> Unit)? = null,
 ) {
     val playback = state.playback
     val context = LocalContext.current
@@ -306,7 +328,8 @@ internal fun PlayerScreenContent(
     }
 
     Surface(
-        color = MaterialTheme.colorScheme.surface,
+        color = containerColor,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.fillMaxSize(),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -324,6 +347,10 @@ internal fun PlayerScreenContent(
                     onExport = { showExportSheet = true },
                     onSongDetail = { currentUri?.let(onOpenSongDetail) },
                     onSoundSettings = onOpenSoundSettings,
+                    onDragStart = onHeaderDragStart,
+                    onDragDelta = onHeaderDragDelta,
+                    onDragEnd = onHeaderDragEnd,
+                    onDragCancel = onHeaderDragCancel,
                 )
 
                 if (!hasSong) {
@@ -549,84 +576,139 @@ private fun NowPlayingTopBar(
     onExport: () -> Unit,
     onSongDetail: () -> Unit,
     onSoundSettings: () -> Unit,
+    onDragStart: (() -> Unit)? = null,
+    onDragDelta: ((Float) -> Unit)? = null,
+    onDragEnd: ((velocityY: Float) -> Unit)? = null,
+    onDragCancel: (() -> Unit)? = null,
 ) {
     val haptic = rememberHaptics()
     var menuOpen by remember { mutableStateOf(false) }
-    Row(
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnDragDelta by rememberUpdatedState(onDragDelta)
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    val currentOnDragCancel by rememberUpdatedState(onDragCancel)
+
+    val dragModifier = if (onDragDelta != null) {
+        Modifier.pointerInput(Unit) {
+            val velocityTracker = VelocityTracker()
+            var totalDragY = 0f
+            detectVerticalDragGestures(
+                onDragStart = {
+                    totalDragY = 0f
+                    velocityTracker.resetTracking()
+                    currentOnDragStart?.invoke()
+                },
+                onVerticalDrag = { change, amount ->
+                    totalDragY += amount
+                    velocityTracker.addPosition(change.uptimeMillis, Offset(0f, totalDragY))
+                    change.consume()
+                    currentOnDragDelta?.invoke(amount)
+                },
+                onDragEnd = {
+                    currentOnDragEnd?.invoke(velocityTracker.calculateVelocity().y)
+                    totalDragY = 0f
+                },
+                onDragCancel = {
+                    currentOnDragCancel?.invoke()
+                    totalDragY = 0f
+                },
+            )
+        }
+    } else {
+        Modifier
+    }
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .then(dragModifier),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        IconButton(
-            onClick = {
-                haptic(ExpressiveHaptic.Tap)
-                onCollapse()
-            },
-        ) {
-            Icon(
-                imageVector = Icons.Filled.KeyboardArrowDown,
-                contentDescription = stringResource(R.string.player_collapse),
-            )
-        }
-        Column(
+        // M3E sheet drag handle echoing the mini player's pull-up cue.
+        Box(
             modifier = Modifier
-                .weight(1f)
-                .semantics(mergeDescendants = true) {},
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(top = 8.dp, bottom = 2.dp)
+                .width(36.dp)
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.30f)),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.player_now_playing_eyebrow),
-                style = MidiPigeonThemeDefaults.expressiveType.eyebrow,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            if (queuePosition != null) {
-                Text(
-                    text = stringResource(R.string.player_queue_position, queuePosition.first, queuePosition.second),
-                    style = MidiPigeonThemeDefaults.expressiveType.dataSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Box {
-            IconButton(onClick = { menuOpen = true }) {
-                Icon(
-                    imageVector = Icons.Filled.MoreVert,
-                    contentDescription = stringResource(R.string.player_more),
-                )
-            }
-            DropdownMenu(
-                expanded = menuOpen,
-                onDismissRequest = { menuOpen = false },
-                shape = ExpressiveShapes.large,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            IconButton(
+                onClick = {
+                    haptic(ExpressiveHaptic.Tap)
+                    onCollapse()
+                },
             ) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.player_export)) },
-                    leadingIcon = { Icon(Icons.Filled.FileDownload, contentDescription = null) },
-                    enabled = exportEnabled,
-                    onClick = {
-                        menuOpen = false
-                        onExport()
-                    },
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.player_collapse),
                 )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.player_song_detail)) },
-                    leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) },
-                    enabled = detailEnabled,
-                    onClick = {
-                        menuOpen = false
-                        onSongDetail()
-                    },
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics(mergeDescendants = true) {},
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = stringResource(R.string.player_now_playing_eyebrow),
+                    style = MidiPigeonThemeDefaults.expressiveType.eyebrow,
+                    color = MaterialTheme.colorScheme.primary,
                 )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.player_sound_settings)) },
-                    leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null) },
-                    onClick = {
-                        menuOpen = false
-                        onSoundSettings()
-                    },
-                )
+                if (queuePosition != null) {
+                    Text(
+                        text = stringResource(R.string.player_queue_position, queuePosition.first, queuePosition.second),
+                        style = MidiPigeonThemeDefaults.expressiveType.dataSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = stringResource(R.string.player_more),
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    shape = ExpressiveShapes.large,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.player_export)) },
+                        leadingIcon = { Icon(Icons.Filled.FileDownload, contentDescription = null) },
+                        enabled = exportEnabled,
+                        onClick = {
+                            menuOpen = false
+                            onExport()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.player_song_detail)) },
+                        leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                        enabled = detailEnabled,
+                        onClick = {
+                            menuOpen = false
+                            onSongDetail()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.player_sound_settings)) },
+                        leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            onSoundSettings()
+                        },
+                    )
+                }
             }
         }
     }

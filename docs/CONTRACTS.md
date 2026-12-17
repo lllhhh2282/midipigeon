@@ -1,10 +1,7 @@
 # MIDIPigeon 冻结契约（Frozen Contracts）
 
-> 本文档是 §15.3 冻结契约的**定稿实现细节**。所有轨道据此并行开发。
-> 修改本文档任何已冻结条目，必须先修订 plan §15.3 并通知全部依赖轨道（plan §15.2-2）。
->
-> 本文档中的「新增」段为 orchestrator 在 P0 基线建立时对 §15.3 的**正式补充**，
-> 已与 plan §15.3 同步修订，视为同等冻结。
+> 本文档定义模块间已冻结的接口与二进制契约，作为各模块协作与实现的唯一权威说明。
+> 修改本文档任何已冻结条目时，需同步更新全部依赖方。
 
 包名根：`io.geekpigeon.midiplayer`
 
@@ -137,7 +134,7 @@ interface SynthEngine {
 - 单例引擎（`@Singleton` Hilt 提供）；换音色库先 `unloadSoundfont()` 再 `loadSoundfont()`。
 - `positionMs` 由 native 已播放帧数换算，Kotlin 侧轮询 `mp_get_position_ms()`（≥10Hz）后 `MutableStateFlow` 发布。
 - `pcmFeed` 通过 `mp_read_pcm` 轮询（UI 60fps）从 native 环形缓冲取块。
-- 渲染/播放同一事件源；离线渲染走同一 sequencer 的快进模式（plan §3.3）。
+- 渲染/播放同一事件源；离线渲染走同一 sequencer 的快进模式。
 
 ## 契约 C — JNI 边界（`libmidipigeon.so`，W-native 实现）
 
@@ -173,7 +170,7 @@ void     mp_shutdown();
 | 0x76 | CHORUS_LEVEL | 0..127 ↔ 0.0..1.0 |
 | 0x80+band | EQ 增益 | band 0..9；val 0..127 ↔ -12..+12 dB |
 
-SOLO 逻辑不求值于 native：Kotlin 侧求值 effective mute 后仅下发 MUTE（plan §5）。
+SOLO 逻辑不求值于 native：Kotlin 侧求值 effective mute 后仅下发 MUTE。
 
 ### 契约 C 实现约定（T0.2 落地后补记，冻结）
 
@@ -194,4 +191,4 @@ SOLO 逻辑不求值于 native：Kotlin 侧求值 effective mute 后仅下发 MU
 
 ---
 
-*契约版本：v1.0 · 2026-11-28 · orchestrator 定稿（含 §15.3 新增四函数：mp_fluid_version / mp_all_notes_off / mp_read_pcm / mp_get_position_ms）*
+*契约版本：v1.0 · 2026-11-28（含新增四函数：mp_fluid_version / mp_all_notes_off / mp_read_pcm / mp_get_position_ms）*

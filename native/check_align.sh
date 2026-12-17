@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (C) 2026 GeekPigeon
-# 16KB LOAD-segment alignment check for every produced .so (plan §3.2 / contract E):
+# 16KB LOAD-segment alignment check for every produced .so (contract E):
 #   readelf -lW <lib>.so | grep LOAD | awk '{print $NF}'  must be 0x4000 for all.
 # Usage: check_align.sh [dir ...]   (defaults to native/dist and app/src/main/jniLibs)
 set -euo pipefail

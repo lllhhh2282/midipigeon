@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Copyright (C) 2026 GeekPigeon -->
 <resources>
-    <!-- 播放列表 tab（plan 三.4） -->
+    <!-- 播放列表 tab -->
     <string name="playlists_title">播放列表</string>
     <string name="playlists_count_badge">%1$d 个</string>
     <string name="playlists_row_meta">%1$d 首 · %2$s</string>

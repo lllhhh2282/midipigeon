@@ -1,7 +1,7 @@
 # Copyright (C) 2026 GeekPigeon
 #!/usr/bin/env bash
 # scripts/emulator_test.sh — self-service instrumented smoke test on a headless
-# emulator (plan §13.3, task T1.3 W-int).
+# emulator.
 #
 #   ./scripts/emulator_test.sh
 #
@@ -97,12 +97,12 @@ if [ -n "${SYSTEM_IMAGE:-}" ]; then
   IMAGE="$SYSTEM_IMAGE"
 else
   IMAGE=""
-  # Prefer an installed 16KB page-size image (plan §13.3), else newest installed.
+  # Prefer an installed 16KB page-size image, else newest installed.
   cand="$(ls -d "$SDK"/system-images/*/*/* 2>/dev/null | grep -i 16kb | sort | tail -1 || true)"
   [ -z "$cand" ] && cand="$(ls -d "$SDK"/system-images/*/*/* 2>/dev/null | sort | tail -1 || true)"
   [ -n "$cand" ] && IMAGE="$(echo "${cand#"$SDK"/}" | tr '/' ';')"
   [ -n "$IMAGE" ] || fail "no system image installed.
-  Install one (16KB page-size image preferred for this project, plan §13.3), e.g.:
+  Install one (16KB page-size image preferred for this project), e.g.:
     \"$SDK_MANAGER\" \"system-images;android-35;google_apis;x86_64\"
   Hint — discover the exact 16KB image id:
     \"$SDK_MANAGER\" --list | grep -i \"16kb\""

@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
- * Media3 `Player` 桥（T1.6，plan §9）：把 [PlaybackController] 的状态/能力镜像成一个
+ * Media3 `Player` 桥：把 [PlaybackController] 的状态/能力镜像成一个
  * Media3 [Player]，供 `MediaLibrarySession` 使用——通知栏、蓝牙耳机/线控按键（AVRCP）、
  * 锁屏控制全部经 session → 本类 → [PlaybackController] 这一条路径。
  *

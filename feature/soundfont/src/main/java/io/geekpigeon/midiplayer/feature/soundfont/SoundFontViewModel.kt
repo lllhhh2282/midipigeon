@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 来源：files = 用户导入（files/soundfonts/，可删）；assets = 内置（禁删，plan §6）。 */
+/** 来源：files = 用户导入（files/soundfonts/，可删）；assets = 内置（禁删）。 */
 enum class SoundFontSource { FILES, ASSETS }
 
 /** 列表项：文件名 / 大小 / 格式（读扩展名）/ 来源 / 绝对路径（assets 未落地为 null）。 */
@@ -45,7 +45,7 @@ data class SoundFontUiState(
 data class SoundFontEvent(@StringRes val textRes: Int, val args: List<Any> = emptyList())
 
 /**
- * 音色库管理页 ViewModel（plan §6）。手工工厂注入（同 LibraryViewModel）：
+ * 音色库管理页 ViewModel。手工工厂注入（同 LibraryViewModel）：
  * 由 Screen 经 [SoundFontPlaybackEntryPoint] 取 [PlaybackController] 单例后构造。
  *
  * - 列表 = `files/soundfonts/` 扫描 + `assets/soundfonts/` 内置（同名去重：

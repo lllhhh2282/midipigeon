@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Copyright (C) 2026 GeekPigeon -->
 <!--
-  Orchestrator-owned manifest (plan §15.2-3).
+  Application manifest.
   Tracks append their components (services, receivers, activities) in clearly
   marked sections; existing lines must never be modified or removed by tracks.
 -->
@@ -46,7 +46,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- plan §7.1: open/share single MIDI files from other apps -->
+            <!-- Open/share single MIDI files from other apps -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

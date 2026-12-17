@@ -1,10 +1,32 @@
 // Copyright (C) 2026 GeekPigeon
+import com.android.build.api.variant.FilterConfiguration
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.plugin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
 }
+
+// Per-ABI split APKs are enabled by default so release outputs stay under
+// IzzyOnDroid's 30 MB per-APK limit and local builds match CI / reproducible
+// builds. Pass -PsplitAbi=false to build a single monolithic APK instead.
+val enableAbiSplits = providers.gradleProperty("splitAbi")
+    .map { it.toBoolean() }
+    .getOrElse(true)
+
+// Suffix offsets appended to `defaultConfig.versionCode * 10` when ABI splits
+// are active. Ordering ensures 64-bit devices prefer their native split over
+// 32-bit fallback, and every device prefers its native split over universal:
+//   x86_64 (4) > [x86 (3)] > arm64-v8a (2) > armeabi-v7a (1) > universal (0)
+// Using a suffix (rather than a prefix) keeps versionCodes strictly monotonic
+// across releases regardless of ABI (e.g. 1.2.1 universal 102010 > 1.2.0 x86_64 102004).
+val abiVersionOffsets = mapOf(
+    "armeabi-v7a" to 1,
+    "arm64-v8a" to 2,
+    "x86" to 3,
+    "x86_64" to 4,
+)
 
 android {
     namespace = "io.geekpigeon.midiplayer"
@@ -14,10 +36,26 @@ android {
         applicationId = "io.geekpigeon.midiplayer"
         minSdk = 28
         targetSdk = 37
-        versionCode = 10200
-        versionName = "1.2.0"
-        // T1.3 W-int: runner for the single instrumented smoke test (plan §13)
+        versionCode = 10201
+        versionName = "1.2.1"
+        // Runner for the single instrumented smoke test
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    splits {
+        abi {
+            isEnable = enableAbiSplits
+            reset()
+            include("armeabi-v7a", "arm64-v8a", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
+    dependenciesInfo {
+        // Omit Google's encrypted dependency metadata SigningBlock — required
+        // for IzzyOnDroid & F-Droid inclusion and reproducible builds.
+        includeInApk = false
+        includeInBundle = false
     }
 
     signingConfigs {
@@ -67,6 +105,31 @@ android {
             // Keep uncompressed so the platform can mmap native libraries.
             useLegacyPackaging = false
             pickFirsts += "**/libmidipigeon.so"
+            // Exclude transitive AndroidX native libs (e.g. libandroidx.graphics.path.so)
+            // for ABIs that native/build_all.sh does not build, so the universal APK
+            // never advertises an unsupported ABI without libmidipigeon.so.
+            excludes += setOf("lib/x86/**", "lib/riscv64/**")
+        }
+    }
+}
+
+if (enableAbiSplits) {
+    androidComponents {
+        onVariants { variant ->
+            variant.outputs.forEach { output ->
+                val abiName = output.filters
+                    .find { it.filterType == FilterConfiguration.FilterType.ABI }
+                    ?.identifier
+                val abiOffset = if (abiName != null) {
+                    abiVersionOffsets[abiName]
+                        ?: error("Unsupported ABI split '$abiName'; add it to abiVersionOffsets")
+                } else {
+                    0 // universal APK
+                }
+                val baseCode = output.versionCode.orNull
+                    ?: error("defaultConfig.versionCode must be set")
+                output.versionCode.set(baseCode * 10 + abiOffset)
+            }
         }
     }
 }
@@ -104,9 +167,8 @@ dependencies {
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.navigation.compose)
 
-    // T1.3 W-int: the project's only androidTest (plan §13) needs JUnit4 on device.
-    // toml is orchestrator-owned/frozen, so coordinates are inline; move them to
-    // catalog aliases if instrumentation tests ever grow (they must not, plan §13).
+    // The project's single instrumented smoke test needs JUnit4 on device.
+    // Inline coordinates; move to the version catalog if instrumentation tests grow.
     // Note: ext:junit alone does NOT contain AndroidJUnitRunner (device-only gap,
     // compile passes without it) — androidx.test:runner is required.
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

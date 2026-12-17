@@ -9,7 +9,7 @@ import io.geekpigeon.midiplayer.core.synth.SynthEngine
 import javax.inject.Inject
 
 /**
- * 虚拟 MIDI 音源（T4.2，plan §9）：对外暴露一个虚拟 MIDI 设备
+ * 虚拟 MIDI 音源：对外暴露一个虚拟 MIDI 设备
  * （manifest 已声明本服务 + `midi_device_info.xml` 的 "MIDIPigeon Synth"
  * 输入端口）。
  *

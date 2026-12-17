@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.first
 private typealias MediaLibrarySession = MediaLibraryService.MediaLibrarySession
 
 /**
- * Media3 `MediaLibraryService`（T1.6，plan §9；manifest 已声明并带
+ * Media3 `MediaLibraryService`（manifest 已声明并带
  * `androidx.media3.session.MediaLibraryService` intent-filter）。
  *
  * 职责：
@@ -36,8 +36,8 @@ private typealias MediaLibrarySession = MediaLibraryService.MediaLibrarySession
  * media3 的通知/前台机制（MediaNotificationManager 的内部控制器）不会启动
  * （裸 startForegroundService 不会触发 onGetSession 的自动注册路径）。
  *
- * Library 浏览节点（onGetLibraryRoot/onGetItem/onGetChildren，Android Auto 用，
- * plan §9）由 [MediaLibraryBrowseCallback] 提供（T6.1）；数据经
+ * Library 浏览节点（onGetLibraryRoot/onGetItem/onGetChildren，供 Android Auto 等使用）
+ * 由 [MediaLibraryBrowseCallback] 提供；数据经
  * [LibraryRepository.create] 直连，不经 Hilt（保持服务现有注入面不变）。
  */
 @AndroidEntryPoint

@@ -15,8 +15,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * DiagnoseActivity「模拟按键回调」检查体（plan §13.1「Diagnose 加模拟按键回调检查项」，
- * T1.6 激活）。放在 :core:playback 而非 debug 源码，是为让 :app 免于直接依赖
+ * DiagnoseActivity「模拟按键回调」检查体。放在 :core:playback 而非 debug 源码，是为让 :app 免于直接依赖
  * media3-session（依赖只经本模块传递）。
  *
  * 验证链路（与蓝牙耳机/线控按键同一条会话命令路径）：

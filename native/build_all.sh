@@ -259,7 +259,7 @@ normalize_autotools() {  # $1 = source dir of an autotools project
 }
 
 # libsndfile 1.2.x hard-links FLAC::FLAC / Opus::opus whenever external codec
-# support is on; MIDIPigeon ships vorbis-only (plan §3.1). Relax the gate to
+# support is on; MIDIPigeon ships vorbis-only. Relax the gate to
 # Vorbis_FOUND and guard the two links with TARGET_EXISTS. Applied once per
 # extraction; idempotent via grep.
 patch_sndfile() {

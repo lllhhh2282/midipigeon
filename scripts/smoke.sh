@@ -1,6 +1,6 @@
 # Copyright (C) 2026 GeekPigeon
 #!/usr/bin/env bash
-# scripts/smoke.sh — one-command device smoke test (plan §13.2).
+# scripts/smoke.sh — one-command device smoke test.
 #
 #   ./scripts/smoke.sh [path-to-app-debug.apk]
 #
@@ -20,17 +20,32 @@ ACTION_RUN_ALL="io.geekpigeon.midiplayer.debug.RUN_ALL"
 TAG="MidiPigeonDiag"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APK="${1:-$ROOT/app/build/outputs/apk/debug/app-debug.apk}"
+APK_DIR="$ROOT/app/build/outputs/apk/debug"
+APK="${1:-}"
 ADB="${ADB:-adb}"
 WAIT_SECONDS="${SMOKE_WAIT:-60}"
 
 fail() { echo "smoke: ERROR: $*" >&2; exit 2; }
 
 command -v "$ADB" >/dev/null 2>&1 || fail "adb not found in PATH (set ADB=/path/to/adb)"
-[ -f "$APK" ] || fail "APK not found: $APK (build it with: ./gradlew :app:assembleDebug)"
+if [ -n "$APK" ] && [ ! -f "$APK" ]; then
+  fail "APK not found: $APK (build it with: ./gradlew :app:assembleDebug)"
+fi
+
+"$ADB" wait-for-device
+
+if [ -z "$APK" ]; then
+  DEVICE_ABI="$("$ADB" shell getprop ro.product.cpu.abi 2>/dev/null | tr -d '\r')"
+  for cand in "${DEVICE_ABI:+$APK_DIR/app-${DEVICE_ABI}-debug.apk}" "$APK_DIR/app-universal-debug.apk" "$APK_DIR/app-debug.apk"; do
+    if [ -n "$cand" ] && [ -f "$cand" ]; then
+      APK="$cand"
+      break
+    fi
+  done
+  [ -n "$APK" ] || fail "No debug APK found under $APK_DIR (device ABI: ${DEVICE_ABI:-unknown}; build with: ./gradlew :app:assembleDebug)"
+fi
 
 echo "smoke: installing $APK"
-"$ADB" wait-for-device
 "$ADB" install -r "$APK" || fail "adb install failed"
 
 echo "smoke: starting DiagnoseActivity + broadcasting RUN_ALL"

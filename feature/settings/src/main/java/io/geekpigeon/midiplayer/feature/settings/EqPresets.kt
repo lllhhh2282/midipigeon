@@ -4,7 +4,7 @@ package io.geekpigeon.midiplayer.feature.settings
 import androidx.annotation.StringRes
 
 /**
- * EQ 预设表（plan §5：10 段参量 EQ 的预设；预设值内置本模块）。
+ * EQ 预设表（10 段参量 EQ 的预设；预设值内置本模块）。
  * 每预设 = 10 段增益（dB，-12..+12），段序约定见 [BAND_HZ]。
  */
 enum class EqPreset(@StringRes val labelRes: Int) {

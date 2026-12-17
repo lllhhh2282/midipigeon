@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 
 /**
- * 应用级单例：记录用户显式激活的音色库（plan §6「当前生效库」）。
+ * 应用级单例：记录用户显式激活的音色库（「当前生效库」）。
  * P6 起持久化到 SharedPreferences——重启应用后恢复（用户反馈：重启后
  * 总是回到内置库）。Application.onCreate 调 [init] 完成恢复。
  */

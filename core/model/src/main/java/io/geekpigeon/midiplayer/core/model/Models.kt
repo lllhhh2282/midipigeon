@@ -2,7 +2,7 @@
 package io.geekpigeon.midiplayer.core.model
 
 /**
- * Pure app-domain data models (orchestrator-owned per plan §2).
+ * Pure app-domain data models.
  * No Android dependencies — URIs are carried as Strings.
  *
  * Frozen model facts:

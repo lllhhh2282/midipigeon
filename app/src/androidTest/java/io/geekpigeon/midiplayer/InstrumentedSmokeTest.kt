@@ -15,7 +15,7 @@ import kotlin.math.log10
 import kotlin.math.sqrt
 
 /**
- * 全工程唯一仪器冒烟用例（plan §13 / T1.3，W-int）。
+ * 全工程唯一仪器冒烟用例。
  *
  * 单条用例覆盖引擎管线的最小闭环：
  * 内置 assets 音色库复制 → NativeEngine 初始化（契约 C）→ 程序化合成
@@ -23,7 +23,7 @@ import kotlin.math.sqrt
  * → SmfParser 解析 → EventPacker 打包（契约 A2）→ mp_submit_events → mp_play
  * → 循环 mp_read_pcm 3 秒 → 断言总帧数 > 0 且 RMS > -60dB。
  *
- * 断言的是内存 PCM 缓冲而非出声，headless 模拟器可全通过（plan §13.3）。
+ * 断言的是内存 PCM 缓冲而非出声，headless 模拟器可全通过。
  * 进度与结果以 [TAG] 输出到 logcat，scripts/emulator_test.sh 会抓取。
  */
 class InstrumentedSmokeTest {

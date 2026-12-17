@@ -17,7 +17,7 @@ data class SmfParseResult(
 
 /**
  * Standard MIDI File parser (format 0/1/2), pure Kotlin with no I/O —
- * feed the raw file bytes (plan §4.1, contract A).
+ * feed the raw file bytes (contract A).
  *
  * - running status is honoured and cancelled by meta/SysEx events, per spec;
  * - Note-On with velocity 0 is normalized to [EventType.NOTE_OFF];

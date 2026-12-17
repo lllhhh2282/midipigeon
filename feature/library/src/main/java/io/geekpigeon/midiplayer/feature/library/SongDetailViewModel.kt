@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * §7.3 metadata as surfaced by :core:data's [LibraryRepository.observeSongDetail].
+ * Extended song metadata as surfaced by :core:data's [LibraryRepository.observeSongDetail].
  */
 data class SongMetadata(
     val lyricsLines: List<String> = emptyList(),

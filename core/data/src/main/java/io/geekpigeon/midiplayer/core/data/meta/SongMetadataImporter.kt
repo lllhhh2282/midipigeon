@@ -14,7 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Metadata importer (plan §7.3): parses a MIDI document through :core:midi's
+ * Metadata importer: parses a MIDI document through :core:midi's
  * SmfParser on a background dispatcher and maps the result onto Room rows.
  *
  * - title falls back to the display name without its extension;

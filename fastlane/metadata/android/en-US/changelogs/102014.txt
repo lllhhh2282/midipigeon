@@ -1,0 +1,4 @@
+1.2.1 — Interactive mini player morph & per-ABI releases
+
+- Rebuilt the mini player pull-up transition into a live, 1:1 finger-tracking M3E container morph with rounded-corner & surface-tone blending, receding background depth, scrim, velocity handoff, detent haptics, and swipe-down collapse on Now Playing
+- Split release APKs by ABI (arm64-v8a, armeabi-v7a, x86_64 + universal) with SHA256 checksums, omitted Google dependency metadata SigningBlock, and excluded unsupported transitive ABIs for IzzyOnDroid

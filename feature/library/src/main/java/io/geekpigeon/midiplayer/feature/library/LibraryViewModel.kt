@@ -115,7 +115,7 @@ class LibraryViewModel(
         syncLibrary()
     }
 
-    /** Rescan the granted tree (incremental: upsert + prune, plan §7.1). */
+    /** Rescan the granted tree (incremental: upsert + prune). */
     fun syncLibrary() {
         if (_scan.value.active) return
         val tree = saf.rememberedTree ?: return

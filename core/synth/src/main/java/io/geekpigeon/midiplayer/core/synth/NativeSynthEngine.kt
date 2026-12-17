@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
  * - `setTranspose`：JNI 无对应入口（契约 C 冻结），实现为在 Kotlin 侧用
  *   `EventTransform.transpose` 重变换已 `prepare` 的事件流并重新提交，
  *   保持当前播放位置（打击乐豁免默认生效，契约 A 补充）。
- * - `setChannel`：SOLO 在 Kotlin 侧求值为 effective mute 后下发（plan §5）。
+ * - `setChannel`：SOLO 在 Kotlin 侧求值为 effective mute 后下发。
  * - 采样率：AudioManager 输出采样率，取不到回退 44100（PcmBlock 元数据用）。
  */
 @Singleton
@@ -213,7 +213,7 @@ class NativeSynthEngine @Inject constructor(
         val programOverride: Int? = null,
     )
 
-    /** SOLO 求值：任一 solo 生效时，非 solo 通道等效静音（plan §5）。 */
+    /** SOLO 求值：任一 solo 生效时，非 solo 通道等效静音。 */
     private fun applyChannel(ch: Int) {
         val p = channels[ch] ?: ChannelParams()
         val anySolo = channels.values.any { it.solo }

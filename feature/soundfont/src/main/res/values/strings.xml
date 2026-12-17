@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Copyright (C) 2026 GeekPigeon -->
 <resources>
-    <!-- 音色库管理页（plan §6） -->
+    <!-- 音色库管理页 -->
     <string name="soundfont_title">音色库</string>
     <string name="soundfont_import">导入音色库（SF2 / SF3）</string>
     <string name="soundfont_refresh">重新扫描</string>

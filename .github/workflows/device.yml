@@ -1,7 +1,7 @@
 # Copyright (C) 2026 GeekPigeon
 name: device
 
-# Manual-only per plan §12: emulator runs are slow; trigger deliberately.
+# Manual-only: emulator runs are slow; trigger deliberately.
 on:
   workflow_dispatch:
     inputs:
@@ -33,7 +33,15 @@ jobs:
           arch: x86_64
           system-image: ${{ inputs.system_image || 'default' }}
           script: |
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            APK=""
+            for cand in \
+              app/build/outputs/apk/debug/app-x86_64-debug.apk \
+              app/build/outputs/apk/debug/app-universal-debug.apk \
+              app/build/outputs/apk/debug/app-debug.apk; do
+              [ -f "$cand" ] && { APK="$cand"; break; }
+            done
+            [ -n "$APK" ] || { echo "No debug APK found" >&2; exit 1; }
+            adb install -r "$APK"
             adb shell am start -n io.geekpigeon.midiplayer.debug/.debug.DiagnoseActivity
             adb shell am broadcast -a io.geekpigeon.midiplayer.debug.RUN_ALL
             sleep 90

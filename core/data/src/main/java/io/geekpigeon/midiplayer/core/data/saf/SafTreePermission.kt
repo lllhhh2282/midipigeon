@@ -8,14 +8,14 @@ import android.net.Uri
 import androidx.core.content.edit
 
 /**
- * SAF tree authorization + persistence (plan §7.1).
+ * SAF tree authorization + persistence.
  *
  * The UI layer launches [treePickerIntent] via ActivityResultContracts
  * StartActivityForResult; on OK it hands the returned URI to [rememberTree],
  * which calls takePersistableUriPermission so the grant survives reboots.
  * "Open single file shared by another app" uses the same flow via
  * [rememberSingleFile]. No MANAGE_EXTERNAL_STORAGE, no legacy storage
- * permissions (plan §7.1).
+ * permissions.
  */
 class SafTreePermission(private val context: Context) {
 

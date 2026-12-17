@@ -7,12 +7,11 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Room entities for the five-table library schema (plan §7.2).
+ * Room entities for the five-table library schema.
  *
  * Song identity == its persisted content URI string (contract A fact, mirrored
- * from :core:model). Columns listed in plan §7.2 are kept verbatim; a small
- * §7.3 metadata extension (lyrics / copyright / time & key signature) is added
- * so the importer can persist everything the detail page needs.
+ * from :core:model), with extended metadata columns (lyrics / copyright /
+ * time & key signature) persisted for the detail page.
  *
  * MixerPreset uses "" (empty string) instead of NULL for the global-default
  * row because SQLite UNIQUE indexes treat NULLs as distinct — a NULL songUri
@@ -38,7 +37,7 @@ data class SongEntity(
     /** Tree-relative folder document URI, null for single-file imports. */
     val folderUri: String? = null,
     val sizeBytes: Long = 0L,
-    // §7.3 metadata extension:
+    // Extended SMF metadata columns:
     val lyrics: String? = null,
     val copyright: String? = null,
     /** "numerator/denominator", e.g. "4/4"; null when the file carries none. */
@@ -76,7 +75,7 @@ data class TrackEntity(
 )
 data class MixerPresetEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
-    /** "" = global default preset (plan §7.2「songUri 为空」). */
+    /** "" = global default preset. */
     val songUri: String,
     val channel: Int,
     val volume: Int = 100,

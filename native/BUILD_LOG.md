@@ -10,7 +10,7 @@
 
 ## 交付文件
 - `native/build_all.sh` — 主编排（含 setup_tools 自愈）
-- `native/check_align.sh` — 16KB LOAD 对齐校验（契约 E / plan §3.2）
+- `native/check_align.sh` — 16KB LOAD 对齐校验（契约 E）
 - `native/meson_android.cross.in` — meson 交叉模板（target 必须带 API 级，如 aarch64-linux-android28）
 - `native/stub-libintl/` — glib `dependency('intl')` 的 proxy-libintl 等价物
 - `native/midipigeon_bridge/` — 契约 C JNI 全量实现（engine.h/cpp + jni_bridge.cpp + CMakeLists.txt + include/midipigeon_jni.h）

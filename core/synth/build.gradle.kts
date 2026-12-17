@@ -14,7 +14,7 @@ android {
         consumerProguardFiles("consumer-rules.pro")
 
         // Oboe requires 16KB-aligned NDK r27+ libs; W-native ships them into
-        // jniLibs of :app via native/build_all.sh (plan §3).
+        // jniLibs of :app via native/build_all.sh.
     }
 
     compileOptions {

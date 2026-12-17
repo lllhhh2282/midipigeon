@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 设置页状态（plan §8 页面5）。
+ * 设置页状态。
  *
  * - [soundFontName]：默认音色库当前生效回显；null = 自动（控制器默认解析顺序）。
  *   显式选择以 [SoundFontSelection] 为准；否则按控制器解析顺序推断
@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
  * - [transposeDrums]：「移调作用打击乐」开关（契约 B setTransposePolicy，默认豁免=false）。
  * - [eqPreset]：当前生效 EQ 预设（高亮用；记录于 [EqPresetSelection]）。
  * - [versionName] / [licensesText]：关于页数据。
- * - [diagnoseAvailable]：debug 构建可解析 `.debug.DiagnoseActivity` 时为 true（§13.1）。
+ * - [diagnoseAvailable]：debug 构建可解析 `.debug.DiagnoseActivity` 时为 true。
  */
 data class SettingsUiState(
     val soundFontName: String? = null,

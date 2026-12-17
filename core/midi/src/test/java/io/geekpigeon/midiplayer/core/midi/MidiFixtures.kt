@@ -4,7 +4,7 @@ package io.geekpigeon.midiplayer.core.midi
 import java.io.ByteArrayOutputStream
 
 /**
- * Programmatic SMF fixture generator — plan §13 forbids binary test assets,
+ * Programmatic SMF fixture generator — binary test assets are avoided,
  * so every test MIDI file is synthesized here in test source.
  */
 object MidiFixtures {

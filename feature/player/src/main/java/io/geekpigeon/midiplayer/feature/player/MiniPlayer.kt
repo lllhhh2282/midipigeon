@@ -8,6 +8,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
@@ -41,6 +44,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -80,47 +86,67 @@ fun MiniPlayerBar(
     onNext: () -> Unit,
     onExpand: () -> Unit,
     modifier: Modifier = Modifier,
+    onCardPositioned: ((LayoutCoordinates) -> Unit)? = null,
+    onDragStart: (() -> Unit)? = null,
+    onDragDelta: ((Float) -> Unit)? = null,
+    onDragEnd: ((velocityY: Float) -> Unit)? = null,
+    onDragCancel: (() -> Unit)? = null,
 ) {
     val haptic = rememberHaptics()
-    val motion = MidiPigeonThemeDefaults.motionScheme
     val playback = state.playback
-    val title = state.songTitle ?: stringResource(R.string.player_idle_title)
     val expandLabel = stringResource(R.string.mini_player_expand)
     val currentOnExpand by rememberUpdatedState(onExpand)
-    val progress = if (playback.durationMs > 0L) {
-        (playback.positionMs.toFloat() / playback.durationMs).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnDragDelta by rememberUpdatedState(onDragDelta)
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    val currentOnDragCancel by rememberUpdatedState(onDragCancel)
+    val currentOnCardPositioned by rememberUpdatedState(onCardPositioned)
     var dragAccum by remember { mutableFloatStateOf(0f) }
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = ExpressiveShapes.large,
+        shape = ExpressiveShapes.largeIncreased,
         tonalElevation = 2.dp,
         shadowElevation = 3.dp,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
+            .onGloballyPositioned { coords -> currentOnCardPositioned?.invoke(coords) }
             .statePulse(key = playback.currentSongUri, squash = 0.97f),
     ) {
         Box(
             modifier = Modifier
-                .clip(ExpressiveShapes.large)
+                .clip(ExpressiveShapes.largeIncreased)
                 .clickable(onClickLabel = expandLabel) {
                     haptic(ExpressiveHaptic.Tap)
                     onExpand()
                 }
                 .pointerInput(Unit) {
+                    val velocityTracker = VelocityTracker()
                     detectVerticalDragGestures(
-                        onDragStart = { dragAccum = 0f },
+                        onDragStart = {
+                            dragAccum = 0f
+                            velocityTracker.resetTracking()
+                            currentOnDragStart?.invoke()
+                        },
                         onVerticalDrag = { change, amount ->
                             dragAccum += amount
+                            velocityTracker.addPosition(change.uptimeMillis, Offset(0f, dragAccum))
                             change.consume()
+                            currentOnDragDelta?.invoke(amount)
                         },
                         onDragEnd = {
-                            if (dragAccum < -24.dp.toPx()) currentOnExpand()
+                            val handler = currentOnDragEnd
+                            if (handler != null) {
+                                handler(velocityTracker.calculateVelocity().y)
+                            } else if (dragAccum < -24.dp.toPx()) {
+                                currentOnExpand()
+                            }
+                            dragAccum = 0f
+                        },
+                        onDragCancel = {
+                            currentOnDragCancel?.invoke()
                             dragAccum = 0f
                         },
                     )
@@ -134,65 +160,126 @@ fun MiniPlayerBar(
                     )
                 },
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            MiniPlayerInnerContent(
+                state = state,
+                interactive = true,
+                onPlayPause = {
+                    haptic(if (state.isPlaying) ExpressiveHaptic.Stop else ExpressiveHaptic.Start)
+                    onPlayPause()
+                },
+                onNext = {
+                    haptic(ExpressiveHaptic.Tap)
+                    onNext()
+                },
+            )
+        }
+    }
+}
+
+/**
+ * Non-interactive visual mirror of [MiniPlayerBar]'s interior, rendered at the top of the
+ * expanding Now Playing sheet during the initial morph so the card lifts seamlessly off the bar.
+ */
+@Composable
+fun MiniPlayerMorphHeader(
+    state: PlayerUiState,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.fillMaxWidth()) {
+        MiniPlayerInnerContent(
+            state = state,
+            interactive = false,
+            onPlayPause = {},
+            onNext = {},
+        )
+    }
+}
+
+@Composable
+private fun MiniPlayerInnerContent(
+    state: PlayerUiState,
+    interactive: Boolean,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+) {
+    val motion = MidiPigeonThemeDefaults.motionScheme
+    val playback = state.playback
+    val title = state.songTitle ?: stringResource(R.string.player_idle_title)
+    val progress = if (playback.durationMs > 0L) {
+        (playback.positionMs.toFloat() / playback.durationMs).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        // Subtle M3E pull-up affordance pill centered along the top edge.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 5.dp)
+                .width(28.dp)
+                .height(3.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)),
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 6.dp, top = 11.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ExpressiveShapeAvatar(
+                shape = if (state.isPlaying) ExpressiveShapeKind.SoftBurst else ExpressiveShapeKind.Clover4,
+                size = 40.dp,
+                containerColor = if (state.isPlaying) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+                contentColor = if (state.isPlaying) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
             ) {
-                ExpressiveShapeAvatar(
-                    shape = if (state.isPlaying) ExpressiveShapeKind.SoftBurst else ExpressiveShapeKind.Clover4,
-                    size = 40.dp,
-                    containerColor = if (state.isPlaying) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHighest
-                    },
-                    contentColor = if (state.isPlaying) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                ) {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Filled.GraphicEq else Icons.Filled.MusicNote,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                Icon(
+                    imageVector = if (state.isPlaying) Icons.Filled.GraphicEq else Icons.Filled.MusicNote,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = title,
-                        style = MidiPigeonThemeDefaults.expressiveType.titleSmallEmphasized,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val subtitle = state.resolvedSubtitle ?: stringResource(
-                        when (playback.status) {
-                            PlaybackStatus.PLAYING -> R.string.player_status_playing
-                            PlaybackStatus.PAUSED -> R.string.player_status_paused
-                            else -> R.string.player_status_idle
-                        },
-                    )
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MidiPigeonThemeDefaults.expressiveType.titleSmallEmphasized,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val subtitle = state.resolvedSubtitle ?: stringResource(
+                    when (playback.status) {
+                        PlaybackStatus.PLAYING -> R.string.player_status_playing
+                        PlaybackStatus.PAUSED -> R.string.player_status_paused
+                        else -> R.string.player_status_idle
+                    },
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
 
+            if (interactive) {
                 ExpressiveMorphingIconButton(
-                    onClick = {
-                        haptic(if (state.isPlaying) ExpressiveHaptic.Stop else ExpressiveHaptic.Start)
-                        onPlayPause()
-                    },
+                    onClick = onPlayPause,
                     contentDescription = stringResource(
                         if (state.isPlaying) R.string.player_pause else R.string.player_play,
                     ),
@@ -216,10 +303,7 @@ fun MiniPlayerBar(
                 }
 
                 ExpressiveMorphingIconButton(
-                    onClick = {
-                        haptic(ExpressiveHaptic.Tap)
-                        onNext()
-                    },
+                    onClick = onNext,
                     contentDescription = stringResource(R.string.player_next),
                     size = 48.dp,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -227,27 +311,55 @@ fun MiniPlayerBar(
                 ) {
                     Icon(Icons.Filled.SkipNext, contentDescription = null)
                 }
-            }
-
-            val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-            val activeColor = MaterialTheme.colorScheme.primary
-            Canvas(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .height(3.dp),
-            ) {
-                val radius = CornerRadius(size.height / 2f)
-                drawRoundRect(color = trackColor, cornerRadius = radius)
-                if (progress > 0f) {
-                    drawRoundRect(
-                        color = activeColor,
-                        topLeft = Offset.Zero,
-                        size = Size(size.width * progress, size.height),
-                        cornerRadius = radius,
+            } else {
+                // Static mirror buttons with identical geometry (no focus/semantics duplication).
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                     )
                 }
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SkipNext,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+
+        val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+        val activeColor = MaterialTheme.colorScheme.primary
+        Canvas(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .height(3.dp),
+        ) {
+            val radius = CornerRadius(size.height / 2f)
+            drawRoundRect(color = trackColor, cornerRadius = radius)
+            if (progress > 0f) {
+                drawRoundRect(
+                    color = activeColor,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width * progress, size.height),
+                    cornerRadius = radius,
+                )
             }
         }
     }

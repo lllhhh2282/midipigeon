@@ -1,5 +1,5 @@
 # Copyright (C) 2026 GeekPigeon
-# Orchestrator-owned shared version catalog (plan §15.2-3: append-only for tracks).
+# Shared version catalog.
 
 [versions]
 android-gradle-plugin = "9.5.3" # AGP 9: built-in Kotlin (KGP application removed), needs Gradle >= 9.6

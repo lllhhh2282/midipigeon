@@ -22,14 +22,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * MediaLibrarySession 的库浏览回调（T6.1，plan §9）：给 Android Auto / 系统媒体浏览器
+ * MediaLibrarySession 的库浏览回调：给 Android Auto / 系统媒体浏览器
  * 提供「最近播放 / 收藏 / 全部 / 专辑 / 艺术家」五节点树，叶子为可点播的 [Song]。
  *
  * 节点 mediaId 方案（叶子 songUri 为 content:// 或 file:// URI，与节点 id 无歧义）：
  * - `root`：根，五个分类节点
  * - `recent` / `favorites` / `all`：扁平歌曲列表
  * - `albums` / `artists`：分组列表；依赖 Song.album / Song.artist 字段，
- *   字段全空时 DAO 返回空 → 该节点报空目录（plan §9 要求）
+ *   字段全空时 DAO 返回空 → 该节点报空目录
  * - `album/<名称>` / `artist/<名称>`：分组内歌曲列表
  *
  * 数据经 [LibraryRepository] 的 Room Flow 读取（`first()` 取快照）；点播由

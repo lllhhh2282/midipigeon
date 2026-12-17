@@ -20,7 +20,18 @@
 #   - confirm the build server's Android SDK ships platform android-37.2 /
 #     build-tools 37.0.0 (compileSdk); if it lags, ask on the RFP issue
 #   - fastlane graphics: F-Droid requires metadata/android/*/images/icon.png (512x512)
-#     at minimum; currently only text metadata exists
+#     at minimum (now present under fastlane/metadata/android/*/images/icon.png)
+#
+# ABI SPLITS (enabled by default in app/build.gradle.kts after v1.2.0):
+#   Builds after v1.2.0 output per-ABI APKs + universal APK with deterministic
+#   versionCode = defaultConfig.versionCode * 10 + offset:
+#     universal:   +0  (app/build/outputs/apk/release/app-universal-release-unsigned.apk)
+#     armeabi-v7a: +1  (app/build/outputs/apk/release/app-armeabi-v7a-release-unsigned.apk)
+#     arm64-v8a:   +2  (app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk)
+#     x86_64:      +4  (app/build/outputs/apk/release/app-x86_64-release-unsigned.apk)
+#   For future Builds entries (> v1.2.0), either emit one Builds block per ABI
+#   (e.g. `prebuild: ABIS=arm64-v8a bash native/build_all.sh` + `output: app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk`)
+#   or select the universal APK via `output: app/build/outputs/apk/release/app-universal-release-unsigned.apk`.
 
 Categories:
   - Multimedia
@@ -114,3 +125,45 @@ Builds:
     gradle:
       - yes
     prebuild: bash native/build_all.sh
+
+  - versionName: 1.2.1
+    versionCode: 102011
+    commit: v1.2.1
+    timeout: 3600
+    sudo:
+      - apt-get update
+      - apt-get install -y build-essential python3-pip ninja-build pkg-config cmake zip unzip patch
+      - pip3 install --break-system-packages meson packaging
+    ndk: r27
+    gradle:
+      - yes
+    output: app/build/outputs/apk/release/app-armeabi-v7a-release-unsigned.apk
+    prebuild: ABIS=armeabi-v7a bash native/build_all.sh
+
+  - versionName: 1.2.1
+    versionCode: 102012
+    commit: v1.2.1
+    timeout: 3600
+    sudo:
+      - apt-get update
+      - apt-get install -y build-essential python3-pip ninja-build pkg-config cmake zip unzip patch
+      - pip3 install --break-system-packages meson packaging
+    ndk: r27
+    gradle:
+      - yes
+    output: app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk
+    prebuild: ABIS=arm64-v8a bash native/build_all.sh
+
+  - versionName: 1.2.1
+    versionCode: 102014
+    commit: v1.2.1
+    timeout: 3600
+    sudo:
+      - apt-get update
+      - apt-get install -y build-essential python3-pip ninja-build pkg-config cmake zip unzip patch
+      - pip3 install --break-system-packages meson packaging
+    ndk: r27
+    gradle:
+      - yes
+    output: app/build/outputs/apk/release/app-x86_64-release-unsigned.apk
+    prebuild: ABIS=x86_64 bash native/build_all.sh

@@ -12,7 +12,7 @@ package io.geekpigeon.midiplayer.core.synth
  * Orchestrator note: this declaration file is the frozen contract-C anchor
  * shared by W-playback (engine implementation) and W-native/Diagnose
  * (device-side checks); implementers must not add non-mp_* externals here —
- * propose contract changes via plan §15.2-2 instead.
+ * keep changes aligned with docs/CONTRACTS.md instead.
  */
 object NativeEngine {
     init {
