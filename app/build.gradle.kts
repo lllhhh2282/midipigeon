@@ -31,6 +31,13 @@ val abiVersionOffsets = mapOf(
 android {
     namespace = "io.geekpigeon.midiplayer"
     compileSdk = 37
+    // Match the NDK used by native/build_all.sh when present so AGP's stripReleaseDebugSymbols
+    // finds llvm-strip on CI / F-Droid (skipped on the JVM-only PR job that has no NDK/jniLibs).
+    val pinnedNdk = "27.0.12077973"
+    val sdkRoot = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
+    if (sdkRoot != null && file("$sdkRoot/ndk/$pinnedNdk").isDirectory) {
+        ndkVersion = pinnedNdk
+    }
 
     defaultConfig {
         applicationId = "io.geekpigeon.midiplayer"

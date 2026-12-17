@@ -59,6 +59,7 @@ NINJA="$ANDROID_HOME/cmake/3.22.1/bin/ninja$HOST_EXE"
 PKG_CONFIG="$(command -v pkg-config)"
 [ -x "$PKG_CONFIG" ] || PKG_CONFIG="$(command -v pkg-config)$HOST_EXE"
 READELF="$NDKBIN/llvm-readelf$HOST_EXE"
+LLVM_STRIP="$NDKBIN/llvm-strip$HOST_EXE"
 API=28
 
 # Host C compiler for fluidsynth's gentables (build-machine tool): any native
@@ -681,6 +682,9 @@ install_jnilibs() {
     mkdir -p "$JNILIBS/$abi"
     rm -f "$JNILIBS/$abi"/*.so
     cp "$DIST_ROOT/$abi"/*.so "$JNILIBS/$abi/"
+    # Strip debug/unneeded symbols from packaged copies (native/dist keeps full symbols)
+    # so release APKs stay compact even if AGP's default NDK version differs on CI/F-Droid.
+    "$LLVM_STRIP" --strip-unneeded "$JNILIBS/$abi"/*.so
 }
 
 # --------------------------------------------------------------------------
